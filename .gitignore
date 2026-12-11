@@ -9,3 +9,8 @@ __pycache__/
 *.db-wal
 *.lane
 *.zip
+/dist/
+/node_modules/
+/.cloudflare/
+/.env*
+/.dev.vars*

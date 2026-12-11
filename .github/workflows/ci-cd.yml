@@ -1,0 +1,97 @@
+name: Verify and deploy DeviceBroker
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Native broker (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - run: make test
+
+  dashboard:
+    name: Dashboard and deploy artifact
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - run: make test-web REVISION="$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Cloudflare production
+    needs: [native, dashboard]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://devicebroker.abhyudaymishr.workers.dev
+    concurrency:
+      group: devicebroker-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dashboard-${{ github.sha }}
+          path: dist/
+      - name: Confirm this commit is still current
+        id: current
+        run: |
+          latest="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy tested dashboard
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Configure the production Cloudflare API token.' >&2; exit 1; }
+          npm install --no-audit --no-fund
+          npx --no-install cf deploy ./dist --no-provision
+      - name: Verify deployed revision
+        if: steps.current.outputs.deploy == 'true'
+        run: |
+          for attempt in $(seq 1 8); do
+            if curl --fail --silent --show-error --max-time 15 \
+              "https://devicebroker.abhyudaymishr.workers.dev/version.json?rev=$GITHUB_SHA" |
+              node -e 'const fs = require("node:fs"); try { process.exit(JSON.parse(fs.readFileSync(0)).commit === process.env.GITHUB_SHA ? 0 : 1); } catch { process.exit(1); }'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Production did not serve the deployed commit.' >&2
+          exit 1

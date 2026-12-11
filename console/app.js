@@ -41,6 +41,9 @@ const pill = (phase) =>
   esc(phase.charAt(0).toUpperCase() + phase.slice(1)) +
   "</span>";
 const code = (s) => '<span class="mono">' + esc(s) + "</span>";
+const demo =
+  typeof createWebDemo === "function" ? createWebDemo(snapshot) : null;
+const readOnly = !!snapshot && !demo;
 let launchToken = "";
 if (!snapshot) {
   if (location.hash.startsWith("#access=")) {
@@ -96,8 +99,19 @@ function currentForm() {
 }
 async function refresh() {
   if (snapshot) {
-    state = snapshot;
+    const next = demo ? demo.read() : snapshot;
+    if (JSON.stringify(next) === JSON.stringify(state)) return;
+    state = next;
     render();
+    maybeStartGuide();
+    if (
+      demo &&
+      modal?.type === "job" &&
+      !currentForm() &&
+      !pending &&
+      !modal.confirm
+    )
+      renderJob();
     return;
   }
   if (fetching) return;
@@ -118,6 +132,7 @@ async function refresh() {
     notice(state.ownerError ? "Owner polling failed. " + state.ownerError : "");
     if (changed) {
       render();
+      maybeStartGuide();
       if (modal?.type === "job" && !currentForm() && !pending && !modal.confirm)
         renderJob();
       if (modal?.type === "pool") openDialog("pool", { name: modal.name });
@@ -159,11 +174,14 @@ function section(title, inside, extra = "") {
   );
 }
 function render() {
-  $("environment").textContent = snapshot
-    ? "Design preview"
-    : state.demo
-      ? "Demo workspace"
-      : "Local broker";
+  $("environment").textContent = demo
+    ? "Interactive demo"
+    : readOnly
+      ? "Design preview"
+      : state.demo
+        ? "Demo workspace"
+        : "Local broker";
+  $("operatorRole").textContent = demo ? "Demo borrower" : "Local operator";
   $("actor").textContent = state.actor;
   $("avatar").textContent = state.actor.slice(0, 1).toUpperCase();
   if (pageKey === "inventory") inventory();
@@ -174,9 +192,11 @@ function render() {
 function setFooter() {
   let f = $("sync");
   if (f)
-    f.textContent = snapshot
-      ? "Snapshot of the demo broker"
-      : "Last synced " + new Date(state.updated).toLocaleTimeString();
+    f.textContent = demo
+      ? "Simulated resources · Session only"
+      : readOnly
+        ? "Snapshot of the demo broker"
+        : "Last synced " + new Date(state.updated).toLocaleTimeString();
 }
 function overview() {
   const owners = new Set(state.atoms.map((a) => a.owner)),
@@ -477,7 +497,9 @@ function inventory() {
                   '">Lease #' +
                   a.lease +
                   "</button>"
-                : (a.online === 0 ? '<span class="pill">Offline</span>' : '<span class="pill">Free</span>')) +
+                : a.online === 0
+                  ? '<span class="pill">Offline</span>'
+                  : '<span class="pill">Free</span>') +
               "</div>",
           )
           .join("") +
@@ -547,24 +569,107 @@ function openDialog(type, values = {}) {
                 '">Lease #' +
                 a.lease +
                 "</button>"
-              : (a.online === 0 ? '<span class="pill">Offline</span>' : '<span class="pill">Free</span>')) +
+              : a.online === 0
+                ? '<span class="pill">Offline</span>'
+                : '<span class="pill">Free</span>') +
             "</div>",
         )
         .join("") +
       "</div>";
   }
-  if (type === "guide")
-    $("dialogBody").innerHTML =
-      dialogHead("Using DeviceBroker") +
-      '<p>The overview shows current reservations. Open a resource pool to see which slices account for its usage.</p><div class="detail-section"><h3>Request a slice</h3><p>Choose a sponsor and a resource. One available slice gives independent borrowers separate leases on the same lender.</p></div><div class="detail-section"><h3>Run and publish</h3><p>Open an active task in the ledger and run a kernel. Once all stages finish, seal the lease. The result becomes available after every owner acknowledges release.</p></div><div class="detail-section"><h3>Workspace</h3><p>' +
-      (snapshot
-        ? "This browsable design preview contains a real demo snapshot. Launch Open-Console.command for live requests."
-        : state.demo
-          ? "This temporary workspace runs real local CPU workers. A new session starts with fresh sample leases."
-          : "This console reads the local broker. The CPU lender discovers available slices and services runnable tasks.") +
-      "</p></div>";
+  if (type === "guide") renderGuide();
   if (!$("dialog").open) $("dialog").showModal();
+  if (type === "guide") $("modalTitle").focus();
 }
+const guideKey = "devicebroker-walkthrough-v1";
+let guideChecked = false;
+
+function maybeStartGuide() {
+  if (guideChecked) return;
+  guideChecked = true;
+  try {
+    if (localStorage.getItem(guideKey)) return;
+    // The loopback launcher can choose a different port on every run.
+    if (!snapshot && document.cookie.split("; ").includes(guideKey + "=seen"))
+      return;
+  } catch {}
+  openDialog("guide", { step: 0 });
+}
+
+function rememberGuide() {
+  try {
+    localStorage.setItem(guideKey, "seen");
+    if (!snapshot)
+      document.cookie =
+        guideKey + "=seen; Path=/; Max-Age=31536000; SameSite=Strict";
+  } catch {}
+}
+
+function guideSteps() {
+  return [
+    {
+      title: "Start with the overview",
+      detail: demo
+        ? "This interactive demo runs in your browser with simulated lenders. The overview shows active leases, free slices and queued requests."
+        : "The overview shows active leases, free slices and queued requests. Use it to check availability before requesting a resource.",
+      page: "overview",
+      action: "Open overview",
+    },
+    {
+      title: "Inspect the resource inventory",
+      detail:
+        "Open a pool to see its capacity and which slices are held. Lenders may offer multiple CPU slices, so separate borrowers can lease different slices on the same lender.",
+      page: "inventory",
+      action: "Open inventory",
+    },
+    {
+      title: "Request a lease",
+      detail: readOnly
+        ? "Open the request form to see the available sponsors and selectors. Launch the local console to submit a real request."
+        : "Name a task and choose a sponsor. Select One slice to let the broker choose an eligible CPU. Your request queues if those slices are busy.",
+      page: "request",
+      action: "Open request form",
+    },
+    {
+      title: "Follow a lease to its result",
+      detail:
+        "Open an active task in the ledger. Run a kernel, seal the lease once its stages finish, then read the result after publication.",
+      page: "leases",
+      action: "Open lease ledger",
+    },
+  ];
+}
+
+function renderGuide() {
+  const steps = guideSteps();
+  const index = modal.step;
+  const step = steps[index];
+  $("dialogBody").innerHTML =
+    dialogHead(
+      step.title,
+      "Walkthrough · " + (index + 1) + " of " + steps.length,
+    ) +
+    '<p class="guide-detail">' +
+    esc(step.detail) +
+    "</p>" +
+    '<button class="text-btn guide-link" data-action="guide-go">' +
+    esc(step.action) +
+    icon("right") +
+    "</button>" +
+    '<div class="actions"><button class="btn" data-action="close">' +
+    (index === steps.length - 1 ? "Finish" : "Skip") +
+    "</button>" +
+    (index > 0
+      ? '<button class="btn" data-action="guide-back">Back</button>'
+      : "") +
+    (index < steps.length - 1
+      ? '<button class="btn primary" data-action="guide-next">Next</button>'
+      : "") +
+    "</div>";
+  $("modalTitle").tabIndex = -1;
+  if ($("dialog").open) $("modalTitle").focus();
+}
+
 function endDialog() {
   if (!pending) $("dialog").close();
 }
@@ -581,7 +686,8 @@ function selectors(p) {
       opts.push(["@" + b.name, "Whole bundle · " + b.name]);
   }
   for (const a of state.atoms)
-    if (a.online !== 0 && permitted.has(a.name)) opts.push([a.name, "Exact slice · " + a.name]);
+    if (a.online !== 0 && permitted.has(a.name))
+      opts.push([a.name, "Exact slice · " + a.name]);
   return opts;
 }
 function setSelectors() {
@@ -590,7 +696,7 @@ function setSelectors() {
   $("selector").innerHTML = opts
     .map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + "</option>")
     .join("");
-  $("submitLease").disabled = !opts.length || !!snapshot;
+  $("submitLease").disabled = !opts.length || readOnly;
   $("customSelector").hidden = true;
   $("customValue").required = false;
   $("selectionHelp").textContent = opts.length
@@ -608,7 +714,7 @@ function requestForm() {
     '<form id="request" class="form-grid"><label class="field">Task name<input name="task" required maxlength="80" pattern="[A-Za-z0-9_.\\-]+" placeholder="e.g. vector-analysis" autocomplete="off"></label><label class="field">Sponsor<select id="sponsor" name="sponsor">' +
     sponsors.map((p) => "<option>" + esc(p) + "</option>").join("") +
     '</select></label><label class="field">Resource selector<select name="selector" id="selector" required></select><span class="help" id="selectionHelp"></span></label><label class="field" id="customSelector" hidden>Exact slices or bundles<input name="custom" id="customValue" placeholder="east.cpu.0,east.cpu.1"></label><label class="field">Predecessors (optional)<input name="deps" placeholder="Comma-separated task names"></label><div class="message" id="formError" role="alert"></div>' +
-    (snapshot
+    (readOnly
       ? '<p class="preview-info">Open the local console to submit this request.</p>'
       : "") +
     '<div class="actions"><button type="button" data-action="close" class="btn">Close</button><button class="btn primary" id="submitLease">Submit request</button></div></form>';
@@ -638,7 +744,7 @@ function renderJob() {
     t +
     "</button>";
   let actions = "";
-  if (!snapshot) {
+  if (!readOnly) {
     if (j.phase === "active" && j.rights.includes("e")) {
       if (!j.op) actions += btn("kernel", "Run kernel", "primary");
       else if (done) actions += btn("seal", "Seal lease", "primary");
@@ -691,8 +797,22 @@ function kernelInputs() {
       ? '<label class="field">Initial seed<input name="seed" value="0" required inputmode="numeric" pattern="[0-9]+"></label>'
       : '<label class="field">Vector X<input name="x" value="1,2,3,4" required></label><label class="field">Vector Y<input name="y" value="5,6,7,8" required></label>';
 }
+async function sendToBroker(request) {
+  const res = await fetch("/api/action", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Console-Token": launchToken,
+    },
+    body: JSON.stringify(request),
+  });
+  const payload = await res.json();
+  if (!res.ok) throw Error(payload.error || "Command failed.");
+  return payload;
+}
+
 async function send(action, data = {}) {
-  if (snapshot || pending) return;
+  if (readOnly || pending) return;
   pending = true;
   stateRevision++;
   const err = $("formError");
@@ -702,16 +822,8 @@ async function send(action, data = {}) {
     .forEach((b) => (b.disabled = true));
   let success = false;
   try {
-    const res = await fetch("/api/action", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Console-Token": launchToken,
-      },
-      body: JSON.stringify({ action, id: modal.id, ...data }),
-    });
-    const payload = await res.json();
-    if (!res.ok) throw Error(payload.error || "Command failed.");
+    const request = { action, id: modal.id, ...data };
+    const payload = demo ? demo.act(request) : await sendToBroker(request);
     if (action === "submit")
       modal = { type: "job", id: Number(payload.message.split(" ")[1]) };
     modal.result = action === "result" ? "Published " + payload.message : "";
@@ -739,8 +851,20 @@ document.addEventListener("click", (e) => {
   if (!b || pending) return;
   const a = b.dataset.action;
   if (a === "close") endDialog();
-  else if (a === "new" || a === "guide") openDialog(a);
-  else if (a === "job") openDialog(a, { id: Number(b.dataset.id) });
+  else if (a === "new") openDialog(a);
+  else if (a === "guide" && state) openDialog("guide", { step: 0 });
+  else if (a === "guide-next" || a === "guide-back") {
+    modal.step += a === "guide-next" ? 1 : -1;
+    renderGuide();
+  } else if (a === "guide-go") {
+    const dest = guideSteps()[modal.step].page;
+    rememberGuide();
+    if (dest === "request") openDialog("new");
+    else {
+      endDialog();
+      location.hash = dest;
+    }
+  } else if (a === "job") openDialog(a, { id: Number(b.dataset.id) });
   else if (a === "pool") openDialog(a, { name: b.dataset.name });
   else if (a === "confirm" || a === "back") {
     modal.confirm = a === "confirm";
@@ -786,6 +910,7 @@ $("dialog").addEventListener("cancel", (e) => {
   if (pending) e.preventDefault();
 });
 $("dialog").addEventListener("close", () => {
+  if (modal?.type === "guide") rememberGuide();
   modal = null;
   if (lastFocus?.isConnected) lastFocus.focus();
   else document.querySelector(".navlink.on")?.focus();
@@ -794,7 +919,7 @@ window.addEventListener("hashchange", route);
 window.addEventListener("resize", drawChip);
 route();
 refresh();
-if (!snapshot)
+if (!readOnly)
   setInterval(() => {
     if (!document.hidden && !pending) refresh();
   }, 2500);

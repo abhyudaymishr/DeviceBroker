@@ -21,3 +21,10 @@ clean:
 .PHONY: ui
 ui: borrow
 	python3 console/server.py
+
+.PHONY: web test-web
+web: borrow
+	python3 -B deploy/build_console.py "$(or $(REVISION),local)"
+
+test-web: web
+	node --test tests/web_console.cjs

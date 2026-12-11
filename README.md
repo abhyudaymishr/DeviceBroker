@@ -6,6 +6,8 @@ A C++17 command-line application for borrowing device slices across users and ho
 
 On macOS, double-click **Open-Console.command** in the extracted folder. From a terminal on macOS or Linux, run `make ui`. The launcher builds the C++17 broker and opens a browser on a private loopback session. It requires a C++17 compiler, Make, SQLite development headers and Python 3.8 or later. The web interface runs offline.
 
+On the first visit, the dashboard opens a short walkthrough of the overview, inventory, lease request, and results. Use **Quick guide** to replay it.
+
 The default session discovers the local machine's available logical CPUs and opens an empty, temporary broker. Choose **Request lease** and **One slice · local-cpus** to use it. The lender refreshes its inventory after each worker sweep and starts additional worker lanes as independent tasks become runnable. Linux workers bind to their assigned CPU. macOS workers use logical reservations.
 
 For the separate guided example, run `./Open-Console.command --demo`. This example uses a disposable database and two local lender adapters. Alice and Bob each hold an independent East slice. A shared Lab task holds a two-lender bundle and another task is queued behind it. The sample slices are logical reservations. **DeviceBroker-Preview.html** opens a browsable snapshot without building the application.
@@ -22,6 +24,14 @@ To inspect an existing schema-v2 or schema-v3 broker and send supported borrower
 ```
 
 The operator can view inventory and lease metadata across the broker. Mutations and result reads go through the C++ gateway under the launch identity. The session link grants access to this trusted local operator view. Keep it private. For an existing database, run owner adapters in their usual deployment. Stop the console with Control-C. Stopping a temporary session discards its jobs.
+
+## Hosted dashboard and CI/CD
+
+Open the [hosted dashboard](https://devicebroker.abhyudaymishr.workers.dev). The hosted demo models leases in your browser. You can request slices, watch competing requests queue, run a sample kernel, and read its result. Each tab starts with its own example data. To lease real CPU slices, use the local operator console with a running lender.
+
+GitHub Actions runs the native tests on Ubuntu and macOS, tests the dashboard, and packages the tested web build on pushes to `main` and on pull requests. For production deployment, set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and the `production` environment secret `CLOUDFLARE_API_TOKEN`. Use a token scoped to deploying this Worker. With the variable configured, a green `main` build publishes the checked artifact and verifies the public revision endpoint. Manual dispatch validates or redeploys the current main branch through the same checks.
+
+Run `make test-web` to build and test the browser demo locally. It uses the C++ broker and sample inventory to generate its initial fixture. The static deployment contains the generated dashboard and its version marker.
 
 ## Build and run
 

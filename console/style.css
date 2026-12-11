@@ -950,3 +950,6 @@ label.field {
 [hidden] {
   display: none !important;
 }
+
+.guide-detail { margin-block: 8px 14px; }
+.guide-link { color: #435b49; }

@@ -139,11 +139,14 @@ class Broker:
                 self.owner_error = str(exc)
 
 
-def page(snapshot=None):
+def page(snapshot=None, hosted=False):
     template = (HERE / "index.html").read_text()
     template = template.replace("/* STYLES */", (HERE / "style.css").read_text())
     snapshot_json = json.dumps(snapshot).replace("<", "\\u003c")
-    return template.replace("/* SNAPSHOT */null", snapshot_json).replace("/* APP */", (HERE / "app.js").read_text())
+    demo = (HERE / "web_demo.js").read_text() if hosted else ""
+    return (template.replace("/* SNAPSHOT */null", snapshot_json)
+            .replace("/* DEMO */", demo)
+            .replace("/* APP */", (HERE / "app.js").read_text()))
 
 
 def handler(broker, token):
