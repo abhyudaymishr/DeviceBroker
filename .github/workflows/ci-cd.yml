@@ -19,6 +19,9 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -31,6 +34,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -38,7 +44,7 @@ jobs:
         with:
           node-version: "24"
       - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
-      - run: make test-web REVISION="$GITHUB_SHA"
+      - run: make test-web REVISION="$GITHUB_SHA" SOURCE_REVISION="$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
         with:
           name: dashboard-${{ github.sha }}
@@ -59,6 +65,9 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -70,7 +79,9 @@ jobs:
         id: current
         run: |
           latest="$(git ls-remote origin refs/heads/main | cut -f1)"
-          if [ "$latest" = "$GITHUB_SHA" ]; then
+          checked_out="$(git rev-parse HEAD)"
+          expected="$(node -e 'const fs = require("node:fs"); console.log(JSON.parse(fs.readFileSync("dist/version.json")).source)')"
+          if [ "$latest" = "$checked_out" ] && [ "$checked_out" = "$expected" ]; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Deploy tested dashboard

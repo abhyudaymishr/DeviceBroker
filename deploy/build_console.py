@@ -19,10 +19,11 @@ with TemporaryDirectory() as temp:
     html = page(state, hosted=True)
 
 revision = sys.argv[1] if len(sys.argv) > 1 else "local"
+source_revision = sys.argv[2] if len(sys.argv) > 2 else revision
 dist = ROOT / "dist"
 dist.mkdir(exist_ok=True)
 (dist / "index.html").write_text(html, encoding="utf-8")
-(dist / "version.json").write_text(json.dumps({"commit": revision}) + "\n", encoding="utf-8")
+(dist / "version.json").write_text(json.dumps({"commit": revision, "source": source_revision}) + "\n", encoding="utf-8")
 (dist / "_headers").write_text(
     "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n"
     "  X-Frame-Options: DENY\n  Content-Security-Policy: default-src 'none'; "
