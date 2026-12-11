@@ -24,7 +24,7 @@ ui: borrow
 
 .PHONY: web test-web
 web: borrow
-	python3 -B deploy/build_console.py "$(or $(REVISION),local)" "$(or $(SOURCE_REVISION),local)"
+	python3 -B deploy/build_console.py "$(or $(REVISION),local)"
 
 test-web: web
 	node --test tests/web_console.cjs
