@@ -1,0 +1,254 @@
+"""Local trusted-operator interface to DeviceBroker. Python standard library only."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import webbrowser
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+from cpu_lender import Lender
+
+PHASES_HELD = {"active", "closing"}
+
+
+class Broker:
+    def __init__(self, db, actor, demo=False):
+        self.db = db.resolve()
+        self.actor = actor
+        self.demo = demo
+        self.owner_error = ""
+
+    def cli(self, *args, frame=None):
+        completed = subprocess.run([str(ROOT / "borrow"), *map(str, args)], input=frame,
+                                   text=True, capture_output=True, timeout=15)
+        if completed.returncode:
+            raise ValueError(completed.stderr.strip() or "Broker command failed.")
+        return completed.stdout.strip()
+
+    def gateway(self, actor, *fields):
+        if any(not isinstance(v, str) or not re.fullmatch(r'[!-~]+', v) for v in fields):
+            raise ValueError("Each command field must be a single printable token.")
+        return self.cli("gateway", self.db, "user/" + actor, frame=" ".join(fields) + "\n")
+
+    def connect(self):
+        db = sqlite3.connect(self.db.as_uri() + "?mode=ro", uri=True, timeout=5)
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        return db
+
+    def state(self):
+        with closing(self.connect()) as db:
+            def rows(query, args=()):
+                return [dict(r) for r in db.execute(query, args)]
+
+            # A read transaction keeps the counts, reservations and stages consistent.
+            jobs = rows("SELECT id,actor,p,task,selector,deps,phase,op,kind,reason FROM job ORDER BY id DESC")
+            claims = rows("SELECT job,atom,stage FROM claim ORDER BY job,seq")
+            modern = db.execute("PRAGMA user_version").fetchone()[0] >= 3
+            availability = "online" if modern else "1 AS online"
+            atoms = rows(f"SELECT name,owner,pool,cpu,{availability} FROM atom ORDER BY owner,name")
+            demand = rows("SELECT atom,pool,cost FROM atom_demand ORDER BY atom,pool")
+            pools = rows("SELECT name,cap FROM pool ORDER BY name")
+            members = rows("SELECT p,rights FROM member WHERE user=? ORDER BY p", (self.actor,))
+            permits = rows("SELECT p,atom FROM permit")
+            bundles = rows("SELECT name,atoms FROM bundle ORDER BY name")
+            if modern:
+                policies = rows("SELECT pool,p FROM cpu_policy ORDER BY pool,p")
+                for bundle in bundles:
+                    bundle["sponsors"] = [p["p"] for p in policies if p["pool"] == bundle["name"]]
+        rights = {m["p"]: m["rights"] for m in members}
+        rights["u." + self.actor] = "seic"
+        by_id = {j["id"]: j for j in jobs}
+        holders = {}
+        for job in jobs:
+            job.update(stages=[], rights=rights.get(job["p"], ""))
+        for claim in claims:
+            job = by_id[claim["job"]]
+            job["stages"].append({"atom": claim["atom"], "stage": claim["stage"]})
+            if job["phase"] in PHASES_HELD:
+                holders[claim["atom"]] = job["id"]
+        for atom in atoms:
+            atom["lease"] = holders.get(atom["name"])
+        pool_map = {p["name"]: p for p in pools}
+        for pool in pools:
+            pool.update(used=0, atoms=[])
+        for charge in demand:
+            pool = pool_map[charge["pool"]]
+            pool["atoms"].append(charge["atom"])
+            if charge["atom"] in holders:
+                pool["used"] += charge["cost"]
+        return dict(jobs=jobs, atoms=atoms, pools=pools, permits=permits, bundles=bundles,
+                    rights=rights, actor=self.actor, demo=self.demo, ownerError=self.owner_error,
+                    updated=datetime.now(timezone.utc).isoformat())
+
+    def action(self, data):
+        cmd = data["action"]
+        if cmd == "submit":
+            return self.gateway(self.actor, cmd, data["key"], data["sponsor"], data["task"],
+                                data["selector"], data.get("deps") or "-")
+        with closing(self.connect()) as db:
+            j = db.execute("SELECT h,p,task FROM job WHERE id=?", (int(data["id"]),)).fetchone()
+        if not j:
+            raise ValueError("Unknown lease.")
+        if cmd in ("result", "withdraw"):
+            return self.gateway(self.actor, cmd, j["p"], j["task"], str(int(data["id"])))
+        if cmd in ("cancel", "seal"):
+            return self.gateway(self.actor, cmd, j["h"])
+        if cmd == "dot":
+            return self.gateway(self.actor, cmd, j["h"], "console-op", data["x"], data["y"])
+        if cmd == "run":
+            return self.gateway(self.actor, cmd, j["h"], "console-op", data["seed"])
+        raise ValueError("Unknown action.")
+
+    def poll_demo(self):
+        for owner in ("east", "west"):
+            self.cli("owner-once", self.db.parent / (owner + ".lane"), "local", self.db, owner)
+
+    def seed(self):
+        self.cli("init", self.db, HERE / "demo.conf")
+        grant = self.gateway("Alice", "submit", "seed1", "g.Lab", "vector-baseline", "@lab-pair", "-")
+        self.gateway("Alice", "dot", grant.split()[2], "baseline", "1,2,3,4", "5,6,7,8")
+        self.poll_demo()
+        self.gateway("Alice", "seal", grant.split()[2])
+        self.poll_demo()
+        for user, key, sponsor, name, selector in [
+                ("Alice", "seed2", "u.Alice", "feature-extract", "any@east-cores"),
+                ("Bob", "seed3", "u.Bob", "batch-evaluation", "any@east-cores"),
+                ("Alice", "seed4", "g.Lab", "tensor-reduce", "@lab-pair"),
+                ("Alice", "seed5", "g.Lab", "vector-aggregate", "@lab-pair")]:
+            self.gateway(user, "submit", key, sponsor, name, selector, "-")
+
+    def owners(self, stop):
+        while not stop.wait(1):
+            try:
+                self.poll_demo()
+                self.owner_error = ""
+            except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+                self.owner_error = str(exc)
+
+
+def page(snapshot=None):
+    template = (HERE / "index.html").read_text()
+    template = template.replace("/* STYLES */", (HERE / "style.css").read_text())
+    snapshot_json = json.dumps(snapshot).replace("<", "\\u003c")
+    return template.replace("/* SNAPSHOT */null", snapshot_json).replace("/* APP */", (HERE / "app.js").read_text())
+
+
+def handler(broker, token):
+
+    class Console(BaseHTTPRequestHandler):
+        def reply(self, status, data, mime="application/json"):
+            body = (json.dumps(data) if mime == "application/json" else data).encode()
+            self.send_response(status)
+            for k, v in {"Content-Type": mime + "; charset=utf-8", "Content-Length": str(len(body)),
+                         "Cache-Control": "no-store", "X-Frame-Options": "DENY",
+                         "X-Content-Type-Options": "nosniff"}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def valid_host(self):
+            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
+        def do_GET(self):
+            if not self.valid_host():
+                return self.reply(403, {"error": "Use the local console address."})
+            if self.path == "/":
+                return self.reply(200, page(), "text/html")
+            if self.path == "/api/state":
+                if self.headers.get("X-Console-Token") != token:
+                    return self.reply(403, {"error": "Open the launch link from your terminal."})
+                try:
+                    return self.reply(200, broker.state())
+                except sqlite3.Error as exc:
+                    return self.reply(503, {"error": str(exc)})
+            self.reply(404, {"error": "Unknown route."})
+
+        def do_POST(self):
+            origin = "http://" + self.headers.get("Host", "")
+            if (not self.valid_host() or self.headers.get("Origin") != origin or
+                    self.headers.get("X-Console-Token") != token):
+                return self.reply(403, {"error": "Refresh the local console."})
+            if self.path != "/api/action":
+                return self.reply(404, {"error": "Unknown route."})
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 16384:
+                    raise ValueError("Invalid request length.")
+                reply = broker.action(json.loads(self.rfile.read(size)))
+                # Keep opaque handles on the broker side.
+                self.reply(200, {"message": " ".join(reply.split()[:2])})
+            except (KeyError, ValueError, TypeError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
+                self.reply(400, {"error": str(exc)})
+
+        def log_message(self, *args):
+            pass
+
+    return Console
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    workspace = parser.add_mutually_exclusive_group()
+    workspace.add_argument("--db", type=Path, help="Existing local operator database")
+    workspace.add_argument("--demo", action="store_true", help="Open the guided two-lender demo")
+    parser.add_argument("--actor", default="Alice", help="Fixed borrower identity for commands")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix="devicebroker-") as tmp:
+        broker = Broker(args.db or Path(tmp) / "demo.db", args.actor, args.demo)
+        stop = threading.Event()
+        lender = None
+        if broker.demo:
+            broker.seed()
+        elif args.db is None:
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,78}", args.actor):
+                parser.error("Invalid actor name")
+            mode = "pinned" if hasattr(os, "sched_getaffinity") else "logical"
+            inventory = Path(tmp) / "local.conf"
+            inventory.write_text(f"autocpu local-cpus local {mode} u.{args.actor}\n")
+            broker.cli("init", broker.db, inventory)
+            lender = Lender(Path(tmp) / "lanes", ["local", broker.db, "local"])
+            lender.synchronize()
+        broker.state()
+        token = secrets.token_urlsafe(32)
+        with ThreadingHTTPServer(("127.0.0.1", args.port), handler(broker, token)) as http:
+            url = f"http://127.0.0.1:{http.server_port}/#access={token}"
+            print("DeviceBroker console at", url, flush=True)
+            thread = None
+            if lender:
+                thread = threading.Thread(target=lender.serve, args=(stop, lambda e: setattr(broker, "owner_error", e)), daemon=True)
+            elif broker.demo:
+                thread = threading.Thread(target=broker.owners, args=(stop,), daemon=True)
+            if thread:
+                thread.start()
+            if not args.no_browser:
+                webbrowser.open(url)
+            try:
+                http.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                stop.set()
+                if thread:
+                    thread.join()
+                if lender:
+                    lender.lock.close()
+
+
+if __name__ == "__main__":
+    main()

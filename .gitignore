@@ -1,0 +1,11 @@
+/borrow
+*.dSYM/
+__pycache__/
+*.py[cod]
+.DS_Store
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.lane
+*.zip

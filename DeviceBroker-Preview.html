@@ -1,0 +1,1762 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>DeviceBroker · Operator console</title><style>:root {
+  --ink: #202523;
+  --muted: #626b66;
+  --line: #daddd5;
+  --paper: #f5f5ef;
+  --surface: #fdfdf9;
+  --rail: #1b201e;
+  --orange: #fa7846;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 14px/1.5 var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+button,
+a {
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+a {
+  text-decoration: none;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #428eaa;
+  outline-offset: 3px;
+}
+.skip {
+  position: fixed;
+  top: -8em;
+  z-index: 5;
+  background: white;
+  padding: 8px;
+}
+.skip:focus {
+  top: 0;
+}
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 214px;
+  background: var(--rail);
+  color: #e9ebe5;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 16px 20px;
+  z-index: 2;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 20px;
+  letter-spacing: -1px;
+  font-weight: 680;
+  margin: 0 8px 58px;
+}
+.logo {
+  width: 30px;
+  height: 32px;
+  position: relative;
+  display: inline-block;
+}
+.logo i {
+  position: absolute;
+  width: 22px;
+  height: 13px;
+  left: 4px;
+  background: var(--orange);
+  transform: rotate(-30deg) skewX(30deg);
+  border-radius: 2px;
+  box-shadow: -2px 2px 0 #1b201e;
+}
+.logo i:nth-child(1) {
+  top: 16px;
+}
+.logo i:nth-child(2) {
+  top: 10px;
+}
+.logo i:nth-child(3) {
+  top: 4px;
+}
+.rail-label,
+.micro,
+.section-meta,
+.tile-label,
+.capacity-caption,
+.hardware-label {
+  font: 600 10px/1.4 var(--mono);
+  letter-spacing: 1.35px;
+  text-transform: uppercase;
+}
+.rail-label {
+  color: #a9b1a9;
+  margin: 0 12px 12px;
+}
+.sidebar nav {
+  display: grid;
+  gap: 5px;
+}
+.navlink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #c2c9c3;
+  padding: 11px 12px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 6px;
+}
+.navlink:hover {
+  background: #29302c;
+  color: #fff;
+}
+.navlink.on {
+  background: #383b31;
+  color: #ffac7e;
+}
+.ico {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  vertical-align: -3px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rail-bottom {
+  margin-top: auto;
+  border-top: 1px solid #3a403a;
+  padding-top: 20px;
+}
+.profile {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-left: 10px;
+}
+.profile strong,
+.profile small {
+  display: block;
+}
+.profile small {
+  color: #abb3ac;
+  font-size: 11px;
+}
+.avatar {
+  border: 1px solid #576358;
+  background: #38473d;
+  color: #d4ead1;
+  font: 600 14px var(--mono);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+.shell {
+  margin-left: 214px;
+}
+.shell > header {
+  height: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(22px, 3.4vw, 56px);
+  border-bottom: 1px solid var(--line);
+  background: #fafaf5;
+}
+.crumb {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.crumb b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.crumb span {
+  color: #9ca29b;
+}
+.environment,
+.live,
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 11px var(--mono);
+  white-space: nowrap;
+}
+.environment {
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid #d1d6cc;
+  background: #f2f4eb;
+}
+.environment:before,
+.live:before,
+.pill:before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.environment:before {
+  background: #687865;
+}
+main {
+  max-width: 1580px;
+  margin: auto;
+  padding: 31px clamp(22px, 3.4vw, 56px) 48px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(33px, 3vw, 48px);
+  letter-spacing: -2.2px;
+  line-height: 1.12;
+  font-weight: 620;
+}
+h2 {
+  font-size: 21px;
+  letter-spacing: -0.8px;
+  font-weight: 620;
+}
+h3 {
+  font-size: 17px;
+  letter-spacing: -0.5px;
+  font-weight: 630;
+}
+.page-head,
+.section-head,
+.panel-head,
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.page-head {
+  margin-bottom: 24px;
+}
+.page-head p,
+.section-head p,
+.subtle {
+  color: var(--muted);
+  font-size: 13px;
+}
+.page-head p {
+  margin-top: 7px;
+}
+.btn,
+.small-btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border-radius: 6px;
+  font-weight: 600;
+  border: 1px solid #cfd4ca;
+  background: var(--surface);
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+.btn:hover,
+.small-btn:hover {
+  filter: brightness(0.96);
+}
+.primary {
+  background: var(--orange);
+  border-color: #e76a3b;
+  color: #251f1a;
+}
+.small-btn {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 6px 0;
+}
+.text-btn:hover {
+  text-decoration: underline;
+}
+.hero {
+  background: #202722;
+  position: relative;
+  border: 1px solid #253127;
+  border-radius: 12px;
+  color: #f3f5ec;
+  overflow: hidden;
+  min-height: 197px;
+  display: flex;
+  align-items: stretch;
+}
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  padding: 23px 28px;
+  flex: 1;
+}
+.hero-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d5dbcf;
+}
+.hero-label .ico {
+  color: #faa16d;
+}
+.stats {
+  display: flex;
+  gap: 0;
+  margin-top: 24px;
+}
+.stat {
+  padding: 0 clamp(16px, 2.5vw, 44px);
+  border-left: 1px solid #4b534a;
+}
+.stat:first-child {
+  padding-left: 0;
+  border: 0;
+}
+.stat strong {
+  font-weight: 530;
+  font-size: clamp(33px, 3vw, 48px);
+  line-height: 1;
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+}
+.stat span {
+  display: block;
+  color: #c7cec1;
+  font-size: 12px;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+.hero-foot {
+  margin-top: 19px;
+  color: #b0bcae;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 10px var(--mono);
+}
+.hero-foot:before {
+  content: "";
+  width: 12px;
+  height: 1px;
+  background: #fa9a67;
+}
+.art {
+  position: relative;
+  width: 32%;
+  max-width: 390px;
+  min-width: 170px;
+  background-image:
+    linear-gradient(90deg, #202722, transparent 35%),
+    radial-gradient(#596055 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    13px 13px;
+}
+.art canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.section {
+  margin-top: 27px;
+}
+.section-head {
+  margin-bottom: 12px;
+}
+.section-meta {
+  color: var(--muted);
+  letter-spacing: 0.7px;
+}
+.cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+}
+.pool,
+.inventory-card,
+.ledger {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9px;
+}
+.pool {
+  display: block;
+  text-align: left;
+  padding: 15px 17px 14px;
+  width: 100%;
+  transition: border-color 0.15s;
+}
+.pool:hover {
+  border-color: #899587;
+}
+.pool-top,
+.pool-bottom,
+.pool-row,
+.in-row,
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pool-icon,
+.task-icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #ebeee5;
+  color: #4d6051;
+  border: 1px solid #d9dfd3;
+}
+.pool-icon.fabric {
+  background: #f3ece3;
+  color: #84623c;
+  border-color: #e9ddcb;
+}
+.pool-top .ico:last-child {
+  width: 15px;
+}
+.pool-title {
+  font: 600 14px var(--mono);
+  margin: 13px 0 11px;
+  overflow-wrap: anywhere;
+}
+.segments {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+.segments i {
+  background: #e5e8df;
+  border-radius: 1px;
+  flex: 1;
+}
+.segments i.used {
+  background: #596b59;
+}
+.pool-bottom {
+  margin-top: 8px;
+  color: var(--muted);
+  font: 10px var(--mono);
+}
+.pool-bottom b {
+  font-weight: 600;
+  color: #354239;
+}
+.ledger {
+  overflow: hidden;
+}
+.scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+th {
+  background: #f0f2eb;
+  font: 550 10px var(--mono);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #697168;
+}
+th,
+td {
+  padding: 11px 17px;
+  border-bottom: 1px solid #e4e7de;
+}
+tbody tr:last-child td {
+  border: 0;
+}
+td {
+  font-size: 12px;
+}
+td.code,
+.mono {
+  font-family: var(--mono);
+}
+td.code {
+  font-size: 11px;
+  color: #535d53;
+}
+.task-link {
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.task-link:hover {
+  text-decoration: underline;
+}
+.task-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: #f2f3ec;
+}
+.task-icon .ico {
+  width: 14px;
+}
+.pill {
+  border-radius: 5px;
+  padding: 4px 7px;
+  font-size: 10px;
+  background: #eef0ec;
+  color: #4b564a;
+}
+.pill.active {
+  background: #e3efe1;
+  color: #385e40;
+}
+.pill.queued {
+  background: #f8ecd7;
+  color: #805a20;
+}
+.pill.closing {
+  background: #f6e4db;
+  color: #874a36;
+}
+.pill.published {
+  background: #e4ebf1;
+  color: #476075;
+}
+.pill.cancelled {
+  background: #ecebe8;
+  color: #66655d;
+}
+.toolbar {
+  padding: 12px 14px;
+  flex-wrap: wrap;
+}
+.toolbar input,
+.toolbar select,
+dialog input,
+dialog select {
+  border: 1px solid #cbd1c5;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--ink);
+  padding: 8px 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.toolbar input {
+  width: min(280px, 100%);
+}
+.inventory-card {
+  padding: 18px;
+}
+.in-row,
+.pool-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.in-row:last-child,
+.pool-row:last-child {
+  border: 0;
+}
+.inventory-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.empty {
+  padding: 25px;
+  color: var(--muted);
+  text-align: center;
+}
+.message,
+#notice:not(:empty) {
+  background: #fff1df;
+  padding: 10px 14px;
+  border: 1px solid #e4caaa;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.message:empty {
+  display: none;
+}
+dialog {
+  width: min(510px, calc(100vw - 24px));
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #c9cfc2;
+  box-shadow: 0 20px 80px #12201836;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+}
+dialog::backdrop {
+  background: #18211bb0;
+}
+#dialogBody {
+  padding: 25px;
+}
+.dialog-title {
+  font-size: 25px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.detail-head {
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+.close {
+  background: #eff1e9;
+  border: 0;
+  border-radius: 5px;
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.form-grid {
+  display: grid;
+  gap: 13px;
+  margin-top: 12px;
+}
+label.field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.help {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 17px;
+}
+.danger {
+  color: #8a4031;
+}
+.detail-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 16px;
+  font-size: 12px;
+}
+.detail-list dt {
+  color: var(--muted);
+}
+.detail-list dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+.detail-section {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.detail-section h3 {
+  font-size: 14px;
+}
+.action-result {
+  margin-top: 12px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.preview-info {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#toast {
+  display: none;
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #242d25;
+  color: white;
+  padding: 12px 18px;
+  border-radius: 7px;
+  z-index: 3;
+}
+#toast.show {
+  display: block;
+}
+.footer {
+  margin-top: 16px;
+  color: var(--muted);
+  font: 10px var(--mono);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.panel-head {
+  gap: 8px;
+}
+.readonly {
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (min-width: 1500px) {
+  .sidebar {
+    width: 235px;
+  }
+  .shell {
+    margin-left: 235px;
+  }
+  .hero {
+    min-height: 215px;
+  }
+  .pool {
+    padding: 20px;
+  }
+  .hero-copy {
+    padding: 28px 32px;
+  }
+}
+@media (max-width: 1020px) {
+  .sidebar {
+    width: 177px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .shell {
+    margin-left: 177px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .art {
+    min-width: 135px;
+    width: 24%;
+  }
+  .hero-copy {
+    padding: 22px;
+  }
+  .stat {
+    padding: 0 16px;
+  }
+  th,
+  td {
+    padding: 10px 12px;
+  }
+  .cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .sidebar {
+    position: static;
+    width: auto;
+    display: block;
+    padding: 12px 15px 8px;
+  }
+  .brand {
+    display: inline-flex;
+    margin: 0 0 10px 4px;
+  }
+  .rail-label,
+  .rail-bottom {
+    display: none;
+  }
+  .sidebar nav {
+    display: flex;
+    gap: 4px;
+  }
+  .navlink {
+    font-size: 12px;
+    padding: 8px;
+    gap: 6px;
+  }
+  .shell {
+    margin: 0;
+  }
+  .shell > header {
+    height: 44px;
+    padding: 0 16px;
+  }
+  main {
+    padding: 20px 15px 32px;
+  }
+  .hero {
+    min-height: 168px;
+  }
+  .hero-copy {
+    padding: 17px;
+  }
+  .art {
+    width: 23%;
+    min-width: 73px;
+  }
+  .stat {
+    padding: 0 12px;
+  }
+  .stat span {
+    font-size: 11px;
+  }
+  .section {
+    margin-top: 22px;
+  }
+  .page-head {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .page-head .btn {
+    font-size: 12px;
+    padding: 8px 10px;
+    margin-top: 3px;
+  }
+  .hero-foot {
+    font-size: 9px;
+  }
+  .cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(168px, 100%), 1fr));
+  }
+}
+@media (max-width: 495px) {
+  .art {
+    display: none;
+  }
+  .cards.pools {
+    grid-template-columns: 1fr;
+  }
+  .pool {
+    display: grid;
+    grid-template-columns: 34px 1fr 86px;
+    column-gap: 10px;
+    align-items: center;
+    padding: 12px;
+  }
+  .pool-top {
+    grid-row: 1/3;
+  }
+  .pool-top > .ico {
+    display: none;
+  }
+  .pool-title {
+    grid-column: 2;
+    margin: 0;
+    font-size: 12px;
+  }
+  .segments {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .pool-bottom {
+    grid-column: 2/4;
+    margin-top: 1px;
+  }
+  .hero {
+    min-height: 150px;
+  }
+  .stats {
+    justify-content: space-between;
+    margin-top: 16px;
+  }
+  .stat {
+    flex: 1;
+  }
+  .page-head {
+    flex-wrap: wrap;
+  }
+  .section-head h2 {
+    font-size: 19px;
+  }
+  .navlink {
+    gap: 5px;
+  }
+  .navlink .ico {
+    width: 15px;
+  }
+}
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.header-tools .text-btn {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+[hidden] {
+  display: none !important;
+}
+</style></head>
+<body><a href="#main" class="skip">Skip to workspace</a>
+<aside class="sidebar"><a href="#overview" class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>DeviceBroker</a>
+<div class="rail-label">WORKSPACE</div><nav id="nav" aria-label="Workspace navigation"><a href="#overview" class="navlink on" aria-current="page"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Overview</a><a href="#inventory" class="navlink " ><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5"/></svg>Resource inventory</a><a href="#leases" class="navlink " ><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6 M9 12h6 M9 16h4"/></svg>Lease ledger</a></nav>
+<div class="rail-bottom"><div class="rail-label">SESSION</div><div class="profile"><span id="avatar" class="avatar">A</span><span><strong id="actor">Alice</strong><small>Local operator</small></span></div></div></aside>
+<div class="shell"><header><div class="crumb">Workspace <span>/</span> <b id="crumb">Overview</b></div><div class="header-tools"><button class="text-btn" data-action="guide">Quick guide</button><span class="environment" id="environment">Design preview</span></div></header>
+<main id="main" tabindex="-1"><div id="notice" role="status"></div><div id="view"><div class="page-head"><div><h1>Broker overview</h1><p>Monitor resource allocation and manage borrower leases.</p></div><button class="btn primary" data-action="new"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Request lease</button></div><div class="hero"><div class="hero-copy"><div class="hero-label micro"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M2 13h5l2-7 4 13 3-9 2 3h4"/></svg>Broker status</div><div class="stats"><div class="stat"><strong>3</strong><span>Active leases</span></div><div class="stat"><strong>2</strong><span>Free slices</span></div><div class="stat"><strong>1</strong><span>Queued requests</span></div></div><div class="hero-foot">2 lenders &nbsp;/&nbsp; 3 pools &nbsp;/&nbsp; 6 online slices</div></div><div class="art" aria-hidden="true"><canvas id="art"></canvas></div></div><section class="section"><div class="section-head"><h2>Resource pools</h2><a class="text-btn" href="#inventory">View inventory<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a></div><div class="cards pools"><button class="pool" data-action="pool" data-name="east-compute"><span class="pool-top"><span class="pool-icon "><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></svg></span><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></span><span class="pool-title" style="display:block">east-compute</span><span class="segments" aria-hidden="true"><i class="used"></i><i class="used"></i><i class="used"></i><i class=""></i></span><span class="pool-bottom"><span><b>3 / 4</b> units held</span><span>75%</span></span></button><button class="pool" data-action="pool" data-name="shared-fabric"><span class="pool-top"><span class="pool-icon fabric"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="6" rx="1"/><rect x="2" y="16" width="7" height="5" rx="1"/><rect x="15" y="16" width="7" height="5" rx="1"/><path d="M12 8v4H5.5v4m6.5-4h6.5v4"/></svg></span><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></span><span class="pool-title" style="display:block">shared-fabric</span><span class="segments" aria-hidden="true"><i class="used"></i><i class="used"></i><i class=""></i></span><span class="pool-bottom"><span><b>2 / 3</b> units held</span><span>67%</span></span></button><button class="pool" data-action="pool" data-name="west-compute"><span class="pool-top"><span class="pool-icon "><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></svg></span><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></span><span class="pool-title" style="display:block">west-compute</span><span class="segments" aria-hidden="true"><i class="used"></i><i class=""></i></span><span class="pool-bottom"><span><b>1 / 2</b> units held</span><span>50%</span></span></button></div></section><section class="section"><div class="section-head"><h2>Recent leases</h2><a class="text-btn" href="#leases">View ledger<svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a></div><div class="ledger scroll"><table><thead><tr><th>Task</th><th>Phase</th><th>Sponsor</th><th>Selector</th><th>Lease</th></tr></thead><tbody><tr><td><button class="task-link" data-action="job" data-id="5"><span class="task-icon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m6 8 4 4-4 4m7 0h5"/></svg></span>vector-aggregate</button></td><td><span class="pill queued">Queued</span></td><td class="code">g.Lab</td><td class="code">@lab-pair</td><td class="code">#5</td></tr><tr><td><button class="task-link" data-action="job" data-id="4"><span class="task-icon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m6 8 4 4-4 4m7 0h5"/></svg></span>tensor-reduce</button></td><td><span class="pill active">Active</span></td><td class="code">g.Lab</td><td class="code">@lab-pair</td><td class="code">#4</td></tr><tr><td><button class="task-link" data-action="job" data-id="3"><span class="task-icon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m6 8 4 4-4 4m7 0h5"/></svg></span>batch-evaluation</button></td><td><span class="pill active">Active</span></td><td class="code">u.Bob</td><td class="code">any@east-cores</td><td class="code">#3</td></tr><tr><td><button class="task-link" data-action="job" data-id="2"><span class="task-icon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m6 8 4 4-4 4m7 0h5"/></svg></span>feature-extract</button></td><td><span class="pill active">Active</span></td><td class="code">u.Alice</td><td class="code">any@east-cores</td><td class="code">#2</td></tr><tr><td><button class="task-link" data-action="job" data-id="1"><span class="task-icon"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="m6 8 4 4-4 4m7 0h5"/></svg></span>vector-baseline</button></td><td><span class="pill published">Published</span></td><td class="code">g.Lab</td><td class="code">@lab-pair</td><td class="code">#1</td></tr></tbody></table></div></section><div class="footer" id="sync"></div></div></main></div>
+<dialog id="dialog"><div id="dialogBody"></div></dialog><div id="toast" role="status"></div>
+<script>const snapshot = {"jobs": [{"id": 5, "actor": "Alice", "p": "g.Lab", "task": "vector-aggregate", "selector": "@lab-pair", "deps": "-", "phase": "queued", "op": null, "kind": null, "reason": null, "stages": [{"atom": "east.cpu.2", "stage": "waiting"}, {"atom": "west.cpu.0", "stage": "waiting"}], "rights": "seic"}, {"id": 4, "actor": "Alice", "p": "g.Lab", "task": "tensor-reduce", "selector": "@lab-pair", "deps": "-", "phase": "active", "op": null, "kind": null, "reason": null, "stages": [{"atom": "east.cpu.2", "stage": "waiting"}, {"atom": "west.cpu.0", "stage": "waiting"}], "rights": "seic"}, {"id": 3, "actor": "Bob", "p": "u.Bob", "task": "batch-evaluation", "selector": "any@east-cores", "deps": "-", "phase": "active", "op": null, "kind": null, "reason": null, "stages": [{"atom": "east.cpu.1", "stage": "waiting"}], "rights": ""}, {"id": 2, "actor": "Alice", "p": "u.Alice", "task": "feature-extract", "selector": "any@east-cores", "deps": "-", "phase": "active", "op": null, "kind": null, "reason": null, "stages": [{"atom": "east.cpu.0", "stage": "waiting"}], "rights": "seic"}, {"id": 1, "actor": "Alice", "p": "g.Lab", "task": "vector-baseline", "selector": "@lab-pair", "deps": "-", "phase": "published", "op": "baseline", "kind": "dot", "reason": "success", "stages": [{"atom": "east.cpu.2", "stage": "done"}, {"atom": "west.cpu.0", "stage": "done"}], "rights": "seic"}], "atoms": [{"name": "east.cpu.0", "owner": "east", "pool": "east-compute", "cpu": null, "online": 1, "lease": 2}, {"name": "east.cpu.1", "owner": "east", "pool": "east-compute", "cpu": null, "online": 1, "lease": 3}, {"name": "east.cpu.2", "owner": "east", "pool": "east-compute", "cpu": null, "online": 1, "lease": 4}, {"name": "east.cpu.3", "owner": "east", "pool": "east-compute", "cpu": null, "online": 1, "lease": null}, {"name": "west.cpu.0", "owner": "west", "pool": "west-compute", "cpu": null, "online": 1, "lease": 4}, {"name": "west.cpu.1", "owner": "west", "pool": "west-compute", "cpu": null, "online": 1, "lease": null}], "pools": [{"name": "east-compute", "cap": 4, "used": 3, "atoms": ["east.cpu.0", "east.cpu.1", "east.cpu.2", "east.cpu.3"]}, {"name": "shared-fabric", "cap": 3, "used": 2, "atoms": ["east.cpu.2", "west.cpu.0"]}, {"name": "west-compute", "cap": 2, "used": 1, "atoms": ["west.cpu.0", "west.cpu.1"]}], "permits": [{"p": "u.Alice", "atom": "east.cpu.0"}, {"p": "u.Alice", "atom": "east.cpu.1"}, {"p": "u.Alice", "atom": "east.cpu.2"}, {"p": "u.Alice", "atom": "east.cpu.3"}, {"p": "u.Bob", "atom": "east.cpu.0"}, {"p": "u.Bob", "atom": "east.cpu.1"}, {"p": "u.Bob", "atom": "east.cpu.2"}, {"p": "u.Bob", "atom": "east.cpu.3"}, {"p": "g.Lab", "atom": "east.cpu.2"}, {"p": "g.Lab", "atom": "west.cpu.0"}, {"p": "g.Lab", "atom": "west.cpu.1"}], "bundles": [{"name": "east-cores", "atoms": "east.cpu.0,east.cpu.1,east.cpu.2,east.cpu.3", "sponsors": []}, {"name": "lab-pair", "atoms": "east.cpu.2,west.cpu.0", "sponsors": []}, {"name": "west-cores", "atoms": "west.cpu.0,west.cpu.1", "sponsors": []}], "rights": {"g.Lab": "seic", "u.Alice": "seic"}, "actor": "Alice", "demo": true, "ownerError": "", "updated": "2026-12-11T13:35:06.626433+00:00"};</script><script>"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const paths = {
+  overview:
+    '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  inventory: '<path d="m3 7 9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5"/>',
+  leases:
+    '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6 M9 12h6 M9 16h4"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/>',
+  fabric:
+    '<rect x="8" y="2" width="8" height="6" rx="1"/><rect x="2" y="16" width="7" height="5" rx="1"/><rect x="15" y="16" width="7" height="5" rx="1"/><path d="M12 8v4H5.5v4m6.5-4h6.5v4"/>',
+  right: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+  arrow: '<path d="M6 18 18 6M7 6h11v11"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  pulse: '<path d="M2 13h5l2-7 4 13 3-9 2 3h4"/>',
+  task: '<path d="m6 8 4 4-4 4m7 0h5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 0 1 4.7.5c0 2-2.4 2-2.4 4m0 3h.01"/>',
+};
+const icon = (key) =>
+  '<svg aria-hidden="true" class="ico" viewBox="0 0 24 24">' +
+  paths[key] +
+  "</svg>";
+const titles = {
+  overview: "Overview",
+  inventory: "Resource inventory",
+  leases: "Lease ledger",
+};
+const pill = (phase) =>
+  '<span class="pill ' +
+  esc(phase) +
+  '">' +
+  esc(phase.charAt(0).toUpperCase() + phase.slice(1)) +
+  "</span>";
+const code = (s) => '<span class="mono">' + esc(s) + "</span>";
+let launchToken = "";
+if (!snapshot) {
+  if (location.hash.startsWith("#access=")) {
+    launchToken = location.hash.slice(8);
+    sessionStorage.setItem("devicebroker-session", launchToken);
+    history.replaceState(null, "", location.pathname + "#overview");
+  } else launchToken = sessionStorage.getItem("devicebroker-session") || "";
+}
+let state,
+  pageKey,
+  modal = null,
+  search = "",
+  filter = "all",
+  pending = false,
+  fetching = false,
+  offline = false;
+let toastTimer,
+  lastFocus,
+  stateRevision = 0;
+
+function route() {
+  pageKey = location.hash.slice(1);
+  if (!titles[pageKey]) pageKey = "overview";
+  $("crumb").textContent = titles[pageKey];
+  $("nav").innerHTML = Object.entries(titles)
+    .map(
+      ([key, name]) =>
+        '<a href="#' +
+        key +
+        '" class="navlink ' +
+        (pageKey === key ? "on" : "") +
+        '" ' +
+        (pageKey === key ? 'aria-current="page"' : "") +
+        ">" +
+        icon(key) +
+        name +
+        "</a>",
+    )
+    .join("");
+  if (state) render();
+}
+function notice(text) {
+  $("notice").textContent = text;
+}
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").className = "show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").className = ""), 3500);
+}
+function currentForm() {
+  return document.querySelector("#dialog form");
+}
+async function refresh() {
+  if (snapshot) {
+    state = snapshot;
+    render();
+    return;
+  }
+  if (fetching) return;
+  fetching = true;
+  const revision = stateRevision;
+  try {
+    const resp = await fetch("/api/state", {
+      cache: "no-store",
+      headers: { "X-Console-Token": launchToken },
+    });
+    const next = await resp.json();
+    if (!resp.ok) throw Error(next.error || "Unable to read broker.");
+    if (revision !== stateRevision) return;
+    const comparable = (o) => JSON.stringify({ ...o, updated: "" });
+    const changed = !state || comparable(next) !== comparable(state) || offline;
+    state = next;
+    offline = false;
+    notice(state.ownerError ? "Owner polling failed. " + state.ownerError : "");
+    if (changed) {
+      render();
+      if (modal?.type === "job" && !currentForm() && !pending && !modal.confirm)
+        renderJob();
+      if (modal?.type === "pool") openDialog("pool", { name: modal.name });
+    } else setFooter();
+  } catch (e) {
+    offline = true;
+    notice("Connection interrupted. Reconnecting… " + e.message);
+    if (!state) $("view").innerHTML = "<h1>Broker unavailable</h1>";
+  } finally {
+    fetching = false;
+  }
+}
+function head(title, desc, action = "") {
+  return (
+    '<div class="page-head"><div><h1>' +
+    title +
+    "</h1><p>" +
+    desc +
+    "</p></div>" +
+    action +
+    "</div>"
+  );
+}
+const newLease = () =>
+  '<button class="btn primary" data-action="new">' +
+  icon("plus") +
+  "Request lease</button>";
+const viewLink = (href, label) =>
+  '<a class="text-btn" href="#' + href + '">' + label + icon("right") + "</a>";
+function section(title, inside, extra = "") {
+  return (
+    '<section class="section"><div class="section-head"><h2>' +
+    title +
+    "</h2>" +
+    extra +
+    "</div>" +
+    inside +
+    "</section>"
+  );
+}
+function render() {
+  $("environment").textContent = snapshot
+    ? "Design preview"
+    : state.demo
+      ? "Demo workspace"
+      : "Local broker";
+  $("actor").textContent = state.actor;
+  $("avatar").textContent = state.actor.slice(0, 1).toUpperCase();
+  if (pageKey === "inventory") inventory();
+  else if (pageKey === "leases") ledger();
+  else overview();
+  setFooter();
+}
+function setFooter() {
+  let f = $("sync");
+  if (f)
+    f.textContent = snapshot
+      ? "Snapshot of the demo broker"
+      : "Last synced " + new Date(state.updated).toLocaleTimeString();
+}
+function overview() {
+  const owners = new Set(state.atoms.map((a) => a.owner)),
+    free = state.atoms.filter((a) => a.online !== 0 && !a.lease).length;
+  const metrics = [
+    [state.jobs.filter((j) => j.phase === "active").length, "Active leases"],
+    [free, "Free slices"],
+    [state.jobs.filter((j) => j.phase === "queued").length, "Queued requests"],
+  ];
+  const hero =
+    '<div class="hero"><div class="hero-copy"><div class="hero-label micro">' +
+    icon("pulse") +
+    'Broker status</div><div class="stats">' +
+    metrics
+      .map(
+        ([n, label]) =>
+          '<div class="stat"><strong>' +
+          n +
+          "</strong><span>" +
+          label +
+          "</span></div>",
+      )
+      .join("") +
+    '</div><div class="hero-foot">' +
+    owners.size +
+    " lenders &nbsp;/&nbsp; " +
+    state.pools.length +
+    " pools &nbsp;/&nbsp; " +
+    state.atoms.filter((a) => a.online !== 0).length +
+    ' online slices</div></div><div class="art" aria-hidden="true"><canvas id="art"></canvas></div></div>';
+  $("view").innerHTML =
+    head(
+      "Broker overview",
+      "Monitor resource allocation and manage borrower leases.",
+      newLease(),
+    ) +
+    hero +
+    section(
+      "Resource pools",
+      poolCards(state.pools.slice(0, 3)),
+      viewLink("inventory", "View inventory"),
+    ) +
+    section(
+      "Recent leases",
+      table(state.jobs.slice(0, 5)),
+      viewLink("leases", "View ledger"),
+    ) +
+    '<div class="footer" id="sync"></div>';
+  drawChip();
+}
+// Isometric processor illustration. All coordinates are decorative and carry no telemetry.
+function drawChip() {
+  const canvas = $("art");
+  if (!canvas || !canvas.clientWidth) return;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight,
+    ratio = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  const c = canvas.getContext("2d");
+  if (!c) return;
+  c.scale(ratio, ratio);
+  c.translate(w * 0.54, h * 0.58);
+  const scale = Math.min(w / 238, h / 164);
+  c.scale(scale, scale);
+  const pt = (x, y, z = 0) => [(x - y) * 0.95, (x + y) * 0.44 - z];
+  function shape(points, fill, line, width = 0.9) {
+    c.beginPath();
+    points.forEach(([x, y, z], i) => {
+      const p = pt(x, y, z);
+      if (i) c.lineTo(...p);
+      else c.moveTo(...p);
+    });
+    if (fill) {
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+    }
+    if (line) {
+      c.lineWidth = width;
+      c.strokeStyle = line;
+      c.stroke();
+    }
+  }
+  for (let i = -3; i <= 3; i++) {
+    for (const sign of [-1, 1]) {
+      const a = sign * 42,
+        b = sign * (56 + Math.abs(i) * 3),
+        d = sign * (85 + Math.abs(i) * 5),
+        k = i * 9;
+      for (const swap of [false, true]) {
+        let pts = [
+          [a, k, 0],
+          [b, k, 0],
+          [b + sign * 7, k + 5, 0],
+          [d, k + 5, 0],
+        ];
+        if (swap) pts = pts.map(([x, y, z]) => [y, x, z]);
+        shape(pts, null, i % 3 === 0 ? "#bd8158" : "#687b63");
+        const p = pt(...pts[3]);
+        c.fillStyle = i % 3 === 0 ? "#eca465" : "#84917a";
+        c.beginPath();
+        c.arc(...p, 1.5, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  }
+  function slab(s, z, t, top, front, side, edge) {
+    shape(
+      [
+        [-s, s, z],
+        [s, s, z],
+        [s, s, z - t],
+        [-s, s, z - t],
+      ],
+      front,
+      edge,
+    );
+    shape(
+      [
+        [s, -s, z],
+        [s, s, z],
+        [s, s, z - t],
+        [s, -s, z - t],
+      ],
+      side,
+      edge,
+    );
+    shape(
+      [
+        [-s, -s, z],
+        [s, -s, z],
+        [s, s, z],
+        [-s, s, z],
+      ],
+      top,
+      edge,
+    );
+  }
+  slab(45, 2, 6, "#39473a", "#28362d", "#314035", "#86917c");
+  slab(39, 12, 6, "#4c5845", "#2e3b30", "#40503f", "#98a68a");
+  slab(31, 23, 7, "#f59a61", "#9f5638", "#c37248", "#f9b480");
+  slab(24, 27, 3, "#303c30", "#495043", "#4c5344", "#e6a578");
+  for (let i = -2; i <= 2; i++)
+    for (let j = -2; j <= 2; j++) {
+      const x = i * 7,
+        y = j * 7;
+      shape(
+        [
+          [x - 2.5, y - 2.5, 27],
+          [x + 2.5, y - 2.5, 27],
+          [x + 2.5, y + 2.5, 27],
+          [x - 2.5, y + 2.5, 27],
+        ],
+        (i + j) % 3 === 0 ? "#f19c69" : "#a3815c",
+        null,
+      );
+    }
+}
+function poolCards(pools) {
+  if (!pools.length)
+    return '<div class="empty">No pools in this inventory.</div>';
+  return (
+    '<div class="cards pools">' +
+    pools
+      .map((p) => {
+        const n = Math.min(p.cap, 24),
+          used = p.cap ? Math.round((p.used / p.cap) * n) : 0,
+          shared =
+            new Set(
+              state.atoms
+                .filter((a) => p.atoms.includes(a.name))
+                .map((a) => a.owner),
+            ).size > 1;
+        return (
+          '<button class="pool" data-action="pool" data-name="' +
+          esc(p.name) +
+          '"><span class="pool-top"><span class="pool-icon ' +
+          (shared ? "fabric" : "") +
+          '">' +
+          icon(shared ? "fabric" : "chip") +
+          "</span>" +
+          icon("arrow") +
+          '</span><span class="pool-title" style="display:block">' +
+          esc(p.name) +
+          '</span><span class="segments" aria-hidden="true">' +
+          Array.from(
+            { length: n },
+            (_, i) => '<i class="' + (i < used ? "used" : "") + '"></i>',
+          ).join("") +
+          '</span><span class="pool-bottom"><span><b>' +
+          p.used +
+          " / " +
+          p.cap +
+          "</b> units held</span><span>" +
+          (p.cap ? Math.round((100 * p.used) / p.cap) + "%" : "Offline") +
+          "</span></span></button>"
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
+function table(jobs) {
+  const body = jobs
+    .map(
+      (j) =>
+        '<tr><td><button class="task-link" data-action="job" data-id="' +
+        j.id +
+        '"><span class="task-icon">' +
+        icon("task") +
+        "</span>" +
+        esc(j.task) +
+        "</button></td><td>" +
+        pill(j.phase) +
+        '</td><td class="code">' +
+        esc(j.p) +
+        '</td><td class="code">' +
+        esc(j.selector) +
+        '</td><td class="code">#' +
+        j.id +
+        "</td></tr>",
+    )
+    .join("");
+  return (
+    '<div class="ledger scroll"><table><thead><tr><th>Task</th><th>Phase</th><th>Sponsor</th><th>Selector</th><th>Lease</th></tr></thead><tbody>' +
+    body +
+    "</tbody></table>" +
+    (!jobs.length ? '<p class="empty">No matching leases.</p>' : "") +
+    "</div>"
+  );
+}
+function ledger() {
+  const focus = document.activeElement?.id,
+    cursor = $("search")?.selectionStart;
+  $("view").innerHTML =
+    head(
+      "Lease ledger",
+      "Inspect attempts, run a kernel or close a lease.",
+      newLease(),
+    ) +
+    '<div class="toolbar"><label><span class="sr">Search tasks and sponsors</span><input type="search" id="search" placeholder="Search task, sponsor or lease…" value="' +
+    esc(search) +
+    '"></label><label><span class="sr">Filter by phase</span><select id="phase">' +
+    ["all", "queued", "active", "closing", "published", "cancelled"]
+      .map(
+        (p) =>
+          "<option " +
+          (p === filter ? "selected" : "") +
+          ' value="' +
+          p +
+          '">' +
+          (p === "all"
+            ? "All phases"
+            : p.charAt(0).toUpperCase() + p.slice(1)) +
+          "</option>",
+      )
+      .join("") +
+    '</select></label></div><div id="rows"></div><div class="footer" id="sync"></div>';
+  ledgerRows();
+  if (focus === "search") {
+    $("search").focus();
+    $("search").setSelectionRange(cursor, cursor);
+  }
+}
+function ledgerRows() {
+  const q = search.toLowerCase().trim();
+  $("rows").innerHTML = table(
+    state.jobs.filter(
+      (j) =>
+        (filter === "all" || j.phase === filter) &&
+        [j.task, j.p, j.selector, j.actor, "#" + j.id].some((v) =>
+          v.toLowerCase().includes(q),
+        ),
+    ),
+  );
+}
+function inventory() {
+  const owners = [...new Set(state.atoms.map((a) => a.owner))];
+  const cards = owners
+    .map(
+      (o) =>
+        '<article class="inventory-card"><h3>' +
+        icon("chip") +
+        esc(o) +
+        "</h3>" +
+        state.atoms
+          .filter((a) => a.owner === o)
+          .map(
+            (a) =>
+              '<div class="in-row"><span>' +
+              code(a.name) +
+              (a.cpu != null ? " · CPU " + a.cpu : "") +
+              "</span>" +
+              (a.lease
+                ? '<button class="small-btn" data-action="job" data-id="' +
+                  a.lease +
+                  '">Lease #' +
+                  a.lease +
+                  "</button>"
+                : (a.online === 0 ? '<span class="pill">Offline</span>' : '<span class="pill">Free</span>')) +
+              "</div>",
+          )
+          .join("") +
+        "</article>",
+    )
+    .join("");
+  $("view").innerHTML =
+    head(
+      "Resource inventory",
+      "Inspect pool charges, lender slices and named bundles.",
+      newLease(),
+    ) +
+    section("Resource pools", poolCards(state.pools)) +
+    section("Lenders", '<div class="cards">' + cards + "</div>") +
+    section(
+      "Named bundles",
+      '<div class="inventory-card">' +
+        (state.bundles
+          .map(
+            (b) =>
+              '<div class="pool-row">' +
+              code("@" + b.name) +
+              "<span>" +
+              esc(b.atoms.split(",").join(", ")) +
+              "</span></div>",
+          )
+          .join("") || "No bundles configured.") +
+        "</div>",
+    ) +
+    '<div class="footer" id="sync"></div>';
+}
+function dialogHead(title, subtitle = "") {
+  return (
+    '<div class="detail-head"><div><h2 class="dialog-title" id="modalTitle">' +
+    esc(title) +
+    "</h2>" +
+    (subtitle ? '<p class="subtle">' + esc(subtitle) + "</p>" : "") +
+    '</div><button aria-label="Close dialog" class="close" data-action="close">' +
+    icon("close") +
+    "</button></div>"
+  );
+}
+function openDialog(type, values = {}) {
+  if (!$("dialog").open) lastFocus = document.activeElement;
+  modal = { type, ...values };
+  $("dialog").setAttribute("aria-labelledby", "modalTitle");
+  if (type === "new") requestForm();
+  if (type === "job") renderJob();
+  if (type === "pool") {
+    const p = state.pools.find((p) => p.name === modal.name),
+      atoms = state.atoms.filter((a) => p.atoms.includes(a.name));
+    $("dialogBody").innerHTML =
+      dialogHead(p.name, "Pool capacity") +
+      "<p>" +
+      p.used +
+      " of " +
+      p.cap +
+      ' units held. Closing leases retain their charges until owners acknowledge release.</p><div class="detail-section"><h3>Charged slices</h3>' +
+      atoms
+        .map(
+          (a) =>
+            '<div class="in-row">' +
+            code(a.name) +
+            (a.lease
+              ? '<button class="small-btn" data-action="job" data-id="' +
+                a.lease +
+                '">Lease #' +
+                a.lease +
+                "</button>"
+              : (a.online === 0 ? '<span class="pill">Offline</span>' : '<span class="pill">Free</span>')) +
+            "</div>",
+        )
+        .join("") +
+      "</div>";
+  }
+  if (type === "guide")
+    $("dialogBody").innerHTML =
+      dialogHead("Using DeviceBroker") +
+      '<p>The overview shows current reservations. Open a resource pool to see which slices account for its usage.</p><div class="detail-section"><h3>Request a slice</h3><p>Choose a sponsor and a resource. One available slice gives independent borrowers separate leases on the same lender.</p></div><div class="detail-section"><h3>Run and publish</h3><p>Open an active task in the ledger and run a kernel. Once all stages finish, seal the lease. The result becomes available after every owner acknowledges release.</p></div><div class="detail-section"><h3>Workspace</h3><p>' +
+      (snapshot
+        ? "This browsable design preview contains a real demo snapshot. Launch Open-Console.command for live requests."
+        : state.demo
+          ? "This temporary workspace runs real local CPU workers. A new session starts with fresh sample leases."
+          : "This console reads the local broker. The CPU lender discovers available slices and services runnable tasks.") +
+      "</p></div>";
+  if (!$("dialog").open) $("dialog").showModal();
+}
+function endDialog() {
+  if (!pending) $("dialog").close();
+}
+function selectors(p) {
+  const permitted = new Set(
+      state.permits.filter((a) => a.p === p).map((a) => a.atom),
+    ),
+    opts = [];
+  for (const b of state.bundles) {
+    const atoms = b.atoms.split(",");
+    if (b.sponsors?.includes(p) || atoms.some((a) => permitted.has(a)))
+      opts.push(["any@" + b.name, "One slice · " + b.name]);
+    if (b.atoms && atoms.length <= 64 && atoms.every((a) => permitted.has(a)))
+      opts.push(["@" + b.name, "Whole bundle · " + b.name]);
+  }
+  for (const a of state.atoms)
+    if (a.online !== 0 && permitted.has(a.name)) opts.push([a.name, "Exact slice · " + a.name]);
+  return opts;
+}
+function setSelectors() {
+  const opts = selectors($("sponsor").value);
+  if (opts.length) opts.push(["custom", "Custom combination…"]);
+  $("selector").innerHTML = opts
+    .map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + "</option>")
+    .join("");
+  $("submitLease").disabled = !opts.length || !!snapshot;
+  $("customSelector").hidden = true;
+  $("customValue").required = false;
+  $("selectionHelp").textContent = opts.length
+    ? "Busy resources queue automatically."
+    : "This sponsor has no permitted slices.";
+}
+function requestForm() {
+  let sponsors = Object.keys(state.rights)
+    .filter((p) => state.rights[p].includes("s"))
+    .sort((a, b) => Number(b.startsWith("u.")) - Number(a.startsWith("u.")));
+  modal.key =
+    "ui-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36));
+  $("dialogBody").innerHTML =
+    dialogHead("Request lease", "Reserve resources for a named task.") +
+    '<form id="request" class="form-grid"><label class="field">Task name<input name="task" required maxlength="80" pattern="[A-Za-z0-9_.\\-]+" placeholder="e.g. vector-analysis" autocomplete="off"></label><label class="field">Sponsor<select id="sponsor" name="sponsor">' +
+    sponsors.map((p) => "<option>" + esc(p) + "</option>").join("") +
+    '</select></label><label class="field">Resource selector<select name="selector" id="selector" required></select><span class="help" id="selectionHelp"></span></label><label class="field" id="customSelector" hidden>Exact slices or bundles<input name="custom" id="customValue" placeholder="east.cpu.0,east.cpu.1"></label><label class="field">Predecessors (optional)<input name="deps" placeholder="Comma-separated task names"></label><div class="message" id="formError" role="alert"></div>' +
+    (snapshot
+      ? '<p class="preview-info">Open the local console to submit this request.</p>'
+      : "") +
+    '<div class="actions"><button type="button" data-action="close" class="btn">Close</button><button class="btn primary" id="submitLease">Submit request</button></div></form>';
+  setSelectors();
+}
+function renderJob() {
+  const j = state.jobs.find((j) => j.id === modal.id);
+  if (!j) {
+    endDialog();
+    return;
+  }
+  const done = j.stages.length > 0 && j.stages.every((s) => s.stage === "done");
+  const info = [
+    ["Borrower", j.actor],
+    ["Sponsor", j.p],
+    ["Selector", j.selector],
+    ["Predecessors", j.deps === "-" ? "None" : j.deps],
+    ["Kernel", j.kind || "Unassigned"],
+  ];
+  if (j.reason) info.push(["Closure", j.reason]);
+  const btn = (a, t, css = "") =>
+    '<button class="btn ' +
+    css +
+    '" data-action="' +
+    a +
+    '">' +
+    t +
+    "</button>";
+  let actions = "";
+  if (!snapshot) {
+    if (j.phase === "active" && j.rights.includes("e")) {
+      if (!j.op) actions += btn("kernel", "Run kernel", "primary");
+      else if (done) actions += btn("seal", "Seal lease", "primary");
+    }
+    if (j.phase === "published" && j.rights.includes("i"))
+      actions += btn("result", "Read result", "primary");
+    if (["active", "queued"].includes(j.phase) && j.rights.includes("c"))
+      actions += btn(
+        "confirm",
+        j.phase === "queued" ? "Withdraw request" : "Cancel lease",
+        "danger",
+      );
+  }
+  const actionBlock = modal.confirm
+    ? "<p>Confirm " +
+      (j.phase === "queued"
+        ? "withdrawal of this request"
+        : "cancellation of this lease") +
+      '?</p><div class="actions">' +
+      btn("back", "Keep lease") +
+      btn(j.phase === "queued" ? "withdraw" : "cancel", "Confirm", "danger") +
+      "</div>"
+    : '<div class="actions">' + actions + "</div>";
+  $("dialogBody").innerHTML =
+    dialogHead(j.task, "Lease #" + j.id) +
+    pill(j.phase) +
+    '<dl class="detail-list">' +
+    info.map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>").join("") +
+    '</dl><div class="detail-section"><h3>Execution stages</h3>' +
+    (j.stages
+      .map(
+        (s) => '<div class="in-row">' + code(s.atom) + code(s.stage) + "</div>",
+      )
+      .join("") || '<p class="subtle">Slice assignment is pending.</p>') +
+    "</div>" +
+    actionBlock +
+    '<div class="message" id="formError" role="alert"></div><p class="action-result" role="status">' +
+    esc(modal.result || "") +
+    "</p>";
+}
+function kernelForm() {
+  $("dialogBody").innerHTML =
+    dialogHead("Run kernel", "One operation per lease attempt.") +
+    '<form id="kernelForm" class="form-grid"><label class="field">Kernel<select id="kind"><option value="dot">Dot product</option><option value="run">Atom-name fold</option></select></label><div class="form-grid" id="inputs"></div><p class="help">Inputs are integers from 0 through 1,000,000,006.</p><div class="message" id="formError" role="alert"></div><div class="actions"><button type="button" class="btn" data-action="back">Back</button><button class="btn primary">Run kernel</button></div></form>';
+  kernelInputs();
+}
+function kernelInputs() {
+  $("inputs").innerHTML =
+    $("kind").value === "run"
+      ? '<label class="field">Initial seed<input name="seed" value="0" required inputmode="numeric" pattern="[0-9]+"></label>'
+      : '<label class="field">Vector X<input name="x" value="1,2,3,4" required></label><label class="field">Vector Y<input name="y" value="5,6,7,8" required></label>';
+}
+async function send(action, data = {}) {
+  if (snapshot || pending) return;
+  pending = true;
+  stateRevision++;
+  const err = $("formError");
+  if (err) err.textContent = "";
+  $("dialogBody")
+    .querySelectorAll("button,select,input")
+    .forEach((b) => (b.disabled = true));
+  let success = false;
+  try {
+    const res = await fetch("/api/action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Console-Token": launchToken,
+      },
+      body: JSON.stringify({ action, id: modal.id, ...data }),
+    });
+    const payload = await res.json();
+    if (!res.ok) throw Error(payload.error || "Command failed.");
+    if (action === "submit")
+      modal = { type: "job", id: Number(payload.message.split(" ")[1]) };
+    modal.result = action === "result" ? "Published " + payload.message : "";
+    modal.confirm = false;
+    success = true;
+    toast(action === "submit" ? "Lease request recorded" : payload.message);
+  } catch (e) {
+    if (err) err.textContent = e.message;
+  } finally {
+    pending = false;
+    $("dialogBody")
+      .querySelectorAll("button,select,input")
+      .forEach((b) => (b.disabled = false));
+    if (success) {
+      // Wait for any in-flight refresh before requesting the committed state.
+      while (fetching) await new Promise((r) => setTimeout(r, 25));
+      await refresh();
+      if (state.jobs.some((j) => j.id === modal?.id)) renderJob();
+      else endDialog();
+    }
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-action]");
+  if (!b || pending) return;
+  const a = b.dataset.action;
+  if (a === "close") endDialog();
+  else if (a === "new" || a === "guide") openDialog(a);
+  else if (a === "job") openDialog(a, { id: Number(b.dataset.id) });
+  else if (a === "pool") openDialog(a, { name: b.dataset.name });
+  else if (a === "confirm" || a === "back") {
+    modal.confirm = a === "confirm";
+    renderJob();
+  } else if (a === "kernel") kernelForm();
+  else if (["seal", "cancel", "withdraw", "result"].includes(a)) send(a);
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "search") {
+    search = e.target.value;
+    ledgerRows();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "phase") {
+    filter = e.target.value;
+    ledgerRows();
+  }
+  if (e.target.id === "sponsor") setSelectors();
+  if (e.target.id === "selector") {
+    const custom = e.target.value === "custom";
+    $("customSelector").hidden = !custom;
+    $("customValue").required = custom;
+  }
+  if (e.target.id === "kind") kernelInputs();
+});
+document.addEventListener("submit", (e) => {
+  if (!["request", "kernelForm"].includes(e.target.id)) return;
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  if (data.selector === "custom") data.selector = data.custom;
+  delete data.custom;
+  for (const key of ["deps", "x", "y", "selector"])
+    if (data[key])
+      data[key] = data[key]
+        .split(",")
+        .map((s) => s.trim())
+        .join(",");
+  if (e.target.id === "request") send("submit", { ...data, key: modal.key });
+  else send($("kind").value, data);
+});
+$("dialog").addEventListener("cancel", (e) => {
+  if (pending) e.preventDefault();
+});
+$("dialog").addEventListener("close", () => {
+  modal = null;
+  if (lastFocus?.isConnected) lastFocus.focus();
+  else document.querySelector(".navlink.on")?.focus();
+});
+window.addEventListener("hashchange", route);
+window.addEventListener("resize", drawChip);
+route();
+refresh();
+if (!snapshot)
+  setInterval(() => {
+    if (!document.hidden && !pending) refresh();
+  }, 2500);
+</script></body></html>
