@@ -2,6 +2,108 @@
 
 A C++17 command-line application for borrowing device slices across users and hosts. Each task attempt gets one lease over its entire bundle. Each host runs a trusted adapter that pulls just its assigned stage, forks a worker and acknowledges the result. The example names slices after the East GPU and West CPU in the specification. Both supplied kernels execute on the owner's CPU.
 
+## Install and run your own broker
+
+DeviceBroker runs on macOS and Linux. Install a C++17 compiler, Make, SQLite
+development headers, Python 3.8 or newer, and OpenSSH. Run this from the source
+directory on each broker and lender host. Borrowers can also install it for the
+`devicebroker request` shortcut, or send the same commands with OpenSSH.
+
+```sh
+make install
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The default installation is per user. Use `make install PREFIX=/absolute/path`
+to install under a different prefix and add its `bin` directory to your PATH.
+Run broker administration commands under the dedicated Unix account that owns
+the broker database. The example below uses one broker account on a machine
+with an OpenSSH server reachable by both borrowers and lenders. Cloudflare is
+optional for publishing the operator dashboard.
+
+### 1. Initialize the broker and enroll peers
+
+On the broker, create an inventory for your own lenders and policies. This
+example grants Alice and Bob independent access to both CPU pools. Use
+`pinned` for Linux affinity enforcement or `logical` for macOS scheduling slots.
+
+```sh
+cat > inventory.conf <<'EOF'
+autocpu east-cores east logical u.Alice,u.Bob
+autocpu west-cores west logical u.Alice,u.Bob
+EOF
+devicebroker init inventory.conf
+devicebroker console --actor Alice
+```
+
+The database defaults to `~/.local/state/devicebroker/broker.db` or uses
+`$XDG_STATE_HOME/devicebroker/broker.db` when set. Pass `--db /absolute/path`
+to `init`, `console`, and `enroll` to select another local database.
+Initialization refuses to replace an existing database.
+
+Each remote borrower and lender generates its own Ed25519 SSH key pair
+with `ssh-keygen -t ed25519 -f ~/.ssh/devicebroker` and gives the broker operator
+only its public key. Use a distinct key pair per principal. On the broker,
+review the output of these commands, then add each entry to the dedicated broker
+account's `~/.ssh/authorized_keys` once. Use the restricted entry exactly as
+printed. OpenSSH forces the corresponding gateway identity for that key.
+
+```sh
+devicebroker enroll borrower Alice ./alice.pub
+devicebroker enroll borrower Bob ./bob.pub
+devicebroker enroll lender east ./east.pub
+devicebroker enroll lender west ./west.pub
+```
+
+Enrollment binds authentication to a principal. The inventory controls which
+resources that principal can access. Keep the operator console's private link
+with the operator. Borrowers use their own SSH identities.
+
+### 2. Connect lenders
+
+On each peer, configure an SSH host alias with the broker hostname and Unix
+account, the peer's own private key, and `IdentitiesOnly yes`. Verify the
+broker's SSH host key before connecting. For example, East's
+`~/.ssh/config` entry is:
+
+```sshconfig
+Host my-broker-east
+    HostName broker.example.org
+    User devicebroker
+    IdentityFile ~/.ssh/devicebroker
+    IdentitiesOnly yes
+```
+
+On East, run `devicebroker lend my-broker-east`. On West, use its own key
+and alias, such as `devicebroker lend my-broker-west`. Each lender publishes
+its available CPU slices and polls the broker for work. The lender keeps its lane
+state under the installation user's state directory. Use `--lanes /absolute/path`
+to specify a persistent lane directory explicitly.
+
+### 3. Borrow and run a task
+
+Set up Alice's SSH alias `my-broker-alice` using Alice's own private key.
+From Alice's machine, request any available CPU slice from either pool by
+selecting that pool. For a task spanning both pools, replace the selector with
+an explicit comma-separated list of concrete slices shown in the operator's
+inventory.
+
+```sh
+devicebroker request my-broker-alice submit req1 u.Alice dot-demo any@east-cores -
+# Replace HANDLE with the third field of the active reply.
+devicebroker request my-broker-alice dot HANDLE op1 1,2,3,4 5,6,7,8
+# After the lender completes the job, seal and then read its published result.
+devicebroker request my-broker-alice seal HANDLE
+devicebroker request my-broker-alice result u.Alice dot-demo
+```
+
+The result is `70`. If the submission is queued, poll
+`devicebroker request my-broker-alice status u.Alice dot-demo` for its handle.
+If seal reports unfinished work, retry it after the lender has polled. If the
+result is pending, retry it after the lender acknowledges release. Bob can
+request another slice from the same lender independently. Each operator owns
+their installation's database, SSH identities, inventory, and dashboard.
+
 ## Open the operator console
 
 On macOS, double-click **Open-Console.command** in the extracted folder. From a terminal on macOS or Linux, run `make ui`. The launcher builds the C++17 broker and opens a browser on a private loopback session. It requires a C++17 compiler, Make, SQLite development headers and Python 3.8 or later. The web interface runs offline.
