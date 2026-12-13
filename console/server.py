@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from urllib.parse import urlsplit
 import webbrowser
 
 HERE = Path(__file__).resolve().parent
@@ -149,7 +150,25 @@ def page(snapshot=None, hosted=False):
             .replace("/* APP */", (HERE / "app.js").read_text()))
 
 
-def handler(broker, token):
+def public_origin(value):
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+        host = parsed.hostname
+        if (parsed.scheme != "https" or not host or parsed.username is not None
+                or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+                or not re.fullmatch(r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?", parsed.netloc)
+                or port == 0):
+            raise ValueError()
+    except ValueError:
+        raise argparse.ArgumentTypeError("Use an HTTPS origin such as https://broker.example.org")
+    authority = f"[{host}]" if ":" in host else host
+    if port is not None and port != 443:
+        authority += f":{port}"
+    return "https://" + authority
+
+
+def handler(broker, token, external_origin=None):
 
     class Console(BaseHTTPRequestHandler):
         def reply(self, status, data, mime="application/json"):
@@ -162,28 +181,32 @@ def handler(broker, token):
             self.end_headers()
             self.wfile.write(body)
 
+        def origin(self):
+            return external_origin or f"http://127.0.0.1:{self.server.server_port}"
+
         def valid_host(self):
-            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+            return self.headers.get_all("Host") == [urlsplit(self.origin()).netloc]
 
         def do_GET(self):
             if not self.valid_host():
-                return self.reply(403, {"error": "Use the local console address."})
+                return self.reply(403, {"error": "Use the configured console address."})
             if self.path == "/":
                 return self.reply(200, page(), "text/html")
             if self.path == "/api/state":
                 if self.headers.get("X-Console-Token") != token:
                     return self.reply(403, {"error": "Open the launch link from your terminal."})
                 try:
-                    return self.reply(200, broker.state())
+                    state = broker.state()
+                    state["brokerHosted"] = external_origin is not None
+                    return self.reply(200, state)
                 except sqlite3.Error as exc:
                     return self.reply(503, {"error": str(exc)})
             self.reply(404, {"error": "Unknown route."})
 
         def do_POST(self):
-            origin = "http://" + self.headers.get("Host", "")
-            if (not self.valid_host() or self.headers.get("Origin") != origin or
+            if (not self.valid_host() or self.headers.get_all("Origin") != [self.origin()] or
                     self.headers.get("X-Console-Token") != token):
-                return self.reply(403, {"error": "Refresh the local console."})
+                return self.reply(403, {"error": "Reopen the operator launch link."})
             if self.path != "/api/action":
                 return self.reply(404, {"error": "Unknown route."})
             try:
@@ -208,9 +231,14 @@ def main():
     workspace.add_argument("--db", type=Path, help="Existing local operator database")
     workspace.add_argument("--demo", action="store_true", help="Open the guided two-lender demo")
     parser.add_argument("--actor", default="Alice", help="Fixed borrower identity for commands")
-    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--public-origin", type=public_origin,
+                        help="External HTTPS origin served by the broker host’s reverse proxy")
+    parser.add_argument("--port", type=int, help="Loopback port (hosted default 8780)")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
+    port = args.port if args.port is not None else (8780 if args.public_origin else 0)
+    if not 0 <= port <= 65535:
+        parser.error("--port must be between 0 and 65535")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="devicebroker-") as tmp:
         broker = Broker(args.db or Path(tmp) / "demo.db", args.actor, args.demo)
@@ -229,8 +257,9 @@ def main():
             lender.synchronize()
         broker.state()
         token = secrets.token_urlsafe(32)
-        with ThreadingHTTPServer(("127.0.0.1", args.port), handler(broker, token)) as http:
-            url = f"http://127.0.0.1:{http.server_port}/#access={token}"
+        with ThreadingHTTPServer(("127.0.0.1", port), handler(broker, token, args.public_origin)) as http:
+            origin = args.public_origin or f"http://127.0.0.1:{http.server_port}"
+            url = f"{origin}/#access={token}"
             print("DeviceBroker console at", url, flush=True)
             thread = None
             if lender:
@@ -239,7 +268,7 @@ def main():
                 thread = threading.Thread(target=broker.owners, args=(stop,), daemon=True)
             if thread:
                 thread.start()
-            if not args.no_browser:
+            if not (args.no_browser or args.public_origin):
                 webbrowser.open(url)
             try:
                 http.serve_forever()

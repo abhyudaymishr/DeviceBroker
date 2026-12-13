@@ -7,7 +7,7 @@ import tempfile
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "console"))
-from server import Broker, handler, page
+from server import Broker, handler, page, public_origin
 
 
 class Stream:
@@ -79,6 +79,18 @@ def check():
         assert next(j for j in snapshot()["jobs"] if j["id"] == 7)["phase"] == "queued"
         assert request("GET", "/unknown")[0] == 404
         assert "const snapshot = {" in page(state)
+        origin = public_origin("https://BROKER.example.org:443/")
+        assert origin == "https://broker.example.org"
+        serve = handler(broker, "test-session", origin)
+        public_host = "broker.example.org"
+        assert request("GET", "/api/state", host=public_host)[0] == 200
+        assert request("GET", "/api/state", host=public_host, token="")[0] == 403
+        assert request("GET", "/api/state")[0] == 403
+        args = dict(action="result", id=6)
+        assert request("POST", "/api/action", args, host=public_host)[0] == 403
+        status, payload = request("POST", "/api/action", args, host=public_host, origin=origin)
+        assert status == 200 and json.loads(payload)["message"] == "result 70"
+        print("PASS broker-hosted HTTPS origin, authenticated state and real job result")
         print("PASS console session, capacity accounting, access rights, retries, execution, publication and stale withdrawal")
 
 

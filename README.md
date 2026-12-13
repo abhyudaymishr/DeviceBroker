@@ -25,6 +25,39 @@ To inspect an existing schema-v2 or schema-v3 broker and send supported borrower
 
 The operator can view inventory and lease metadata across the broker. Mutations and result reads go through the C++ gateway under the launch identity. The session link grants access to this trusted local operator view. Keep it private. For an existing database, run owner adapters in their usual deployment. Stop the console with Control-C. Stopping a temporary session discards its jobs.
 
+## Host the live dashboard on the broker
+
+On the broker machine, use the database that the lender adapters already poll.
+Replace the example database path, actor and DNS name with your own. From the
+DeviceBroker directory run:
+
+```sh
+./Open-Console.command --db /path/to/broker.db --actor Alice --public-origin https://broker.example.org
+```
+
+This starts a headless console on `127.0.0.1:8780` and prints a private HTTPS
+launch link. For a single-machine trial, omit `--db` to start a temporary broker
+with the machine’s CPU lender. For a durable deployment, keep `--db` and run
+the configured lenders independently. Each operator link grants its holder the
+configured actor’s commands and the broker-wide inventory view. Restarting the
+console rotates the link. Protect its terminal output or service logs accordingly.
+
+Point the hostname at the broker host and configure your HTTPS reverse proxy to
+forward that hostname to the console, preserving the browser’s Host header. For
+example, with Caddy installed on the broker and the hostname reachable on ports
+80 and 443, run in a second terminal:
+
+```sh
+caddy reverse-proxy --from broker.example.org --to 127.0.0.1:8780
+```
+
+Open the full launch link on the operator machine, request a lease and run a
+kernel. The lender pulls the work from the broker and reports the result into
+the same database. Remote lenders use the SSH setup below. For an existing
+HTTPS proxy or Cloudflare Tunnel, route its HTTPS hostname to the same loopback
+port and use that hostname in `--public-origin`. Use the private launch link
+for operator access. The public hostname alone opens the dashboard shell.
+
 ## Hosted dashboard and CI/CD
 
 Open the [hosted dashboard](https://devicebroker.abhyudaymishr.workers.dev). The hosted demo models leases in your browser. You can request slices, watch competing requests queue, run a sample kernel, and read its result. Each tab starts with its own example data. To lease real CPU slices, use the local operator console with a running lender.

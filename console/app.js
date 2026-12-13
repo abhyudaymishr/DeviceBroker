@@ -180,8 +180,8 @@ function render() {
       ? "Design preview"
       : state.demo
         ? "Demo workspace"
-        : "Local broker";
-  $("operatorRole").textContent = demo ? "Demo borrower" : "Local operator";
+        : state.brokerHosted ? "Broker-hosted console" : "Local broker";
+  $("operatorRole").textContent = demo ? "Demo borrower" : state.brokerHosted ? "Broker operator" : "Local operator";
   $("actor").textContent = state.actor;
   $("avatar").textContent = state.actor.slice(0, 1).toUpperCase();
   if (pageKey === "inventory") inventory();
