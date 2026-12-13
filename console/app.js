@@ -114,6 +114,11 @@ async function refresh() {
       renderJob();
     return;
   }
+  if (!launchToken) {
+    notice("Open the private dashboard link printed by the broker to view live leases.");
+    $("view").innerHTML = "<h1>Broker sign-in required</h1>";
+    return;
+  }
   if (fetching) return;
   fetching = true;
   const revision = stateRevision;

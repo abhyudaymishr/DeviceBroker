@@ -58,6 +58,21 @@ HTTPS proxy or Cloudflare Tunnel, route its HTTPS hostname to the same loopback
 port and use that hostname in `--public-origin`. Use the private launch link
 for operator access. The public hostname alone opens the dashboard shell.
 
+### Live dashboard on Cloudflare Workers
+
+Deploy `deploy/live-worker.mjs` as a separate module Worker named
+`devicebroker-live`. Create an HTTP VPC Service for `127.0.0.1:8780` through a
+named Cloudflare Tunnel running on the broker machine. Bind that service to the
+Worker as `BROKER` and enable its workers.dev route. Start the console with
+`--public-origin https://devicebroker-live.<your-subdomain>.workers.dev` and
+the existing broker database. Keep the console, tunnel and lender running.
+
+The Worker forwards dashboard reads and lease actions to that one service.
+The console validates the operator token and actor rights. A disconnected
+tunnel gives a service-unavailable response. The dashboard polls for changes
+while visible and refreshes after each action. The static-demo CI workflow
+deploys to a separate Worker.
+
 ## Hosted dashboard and CI/CD
 
 Open the [hosted dashboard](https://devicebroker.abhyudaymishr.workers.dev). The hosted demo models leases in your browser. You can request slices, watch competing requests queue, run a sample kernel, and read its result. Each tab starts with its own example data. To lease real CPU slices, use the local operator console with a running lender.
