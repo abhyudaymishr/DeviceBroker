@@ -1,12 +1,21 @@
 // BROKER is an HTTP VPC Service bound to the console on the broker host.
+import dashboard from "./dashboard.html";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const fail = (status, error) =>
       Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
     if (url.protocol !== "https:") return fail(403, "Open the HTTPS launch link.");
+    if (request.method === "GET" && url.pathname === "/") {
+      return new Response(dashboard, { headers: {
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+      } });
+    }
     const isAction = request.method === "POST" && url.pathname === "/api/action";
-    const isRead = request.method === "GET" && ["/", "/api/state"].includes(url.pathname);
+    const isRead = request.method === "GET" && url.pathname === "/api/state";
     if (!isRead && !isAction) return fail(404, "Unknown route.");
 
     const headers = new Headers();

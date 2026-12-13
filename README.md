@@ -60,6 +60,11 @@ for operator access. The public hostname alone opens the dashboard shell.
 
 ### Live dashboard on Cloudflare Workers
 
+Build the public page from the live console template with
+`python3 -B -c 'import sys; sys.path.insert(0,"console"); from server import page; print(page())' > /tmp/dashboard.html`.
+Upload it as a text module named `dashboard.html` alongside the JavaScript module.
+The page loads from Cloudflare and its private API calls go to the broker.
+
 Deploy `deploy/live-worker.mjs` as a separate module Worker named
 `devicebroker-live`. Create an HTTP VPC Service for `127.0.0.1:8780` through a
 named Cloudflare Tunnel running on the broker machine. Bind that service to the
