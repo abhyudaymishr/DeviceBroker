@@ -16,6 +16,15 @@ multiple lenders. A bundle is granted as one lease. Distinct borrowers can use
 disjoint slices from the same lender at the same time. Linux lenders can pin
 workers to their assigned logical CPUs. macOS lenders use logical reservations.
 
+| I want to… | Start here |
+|---|---|
+| Install or try DeviceBroker | [Install with Python](#install-with-python) · [Open the operator console](#open-the-operator-console) |
+| Operate a broker, lend CPUs, or submit work | [Install and run your own broker](#install-and-run-your-own-broker) |
+| Understand how work and results move | [Deployment at a glance](#deployment-at-a-glance) · [Distributed execution](#distributed-execution) |
+| See how leases are granted and released | [Lease lifecycle](#lease-lifecycle) · [Resource contention](#one-cpu-lender-independent-borrowers) |
+| Publish the dashboard or inspect the build pipeline | [Host the live dashboard on the broker](#host-the-live-dashboard-on-the-broker) · [Hosted dashboard and CI/CD](#hosted-dashboard-and-cicd) |
+| Review isolation, recovery, and limitations | [Isolation boundaries and permitted IPC](#isolation-boundaries-and-permitted-ipc) · [Retrying requests and handling failures](#retrying-requests-and-handling-failures) · [Scope and verification](#scope-and-verification) |
+
 ## Install with Python
 
 Use Python 3.9 or newer. This command installs from the GitHub repository in an
@@ -44,13 +53,22 @@ example locally, including the dashboard and the complete lease lifecycle.
 ## Deployment at a glance
 
 ```mermaid
-flowchart LR
-    A["Borrowers"] -->|"SSH request and result"| B["Broker gateway"]
-    L["Lenders"] -->|"SSH inventory, work poll and result"| B
-    B --> D["Local SQLite journal"]
-    O["Operator dashboard"] --> B
-    O -->|"Inventory and lease history"| D
+flowchart TB
+    Borrowers["Borrower machines"] -->|"SSH requests and result reads"| SSH
+    Lenders["Lender machines"] -->|"SSH inventory, work polls and acknowledgements"| SSH
+    Browser["Operator browser"] -->|"Private launch link and API session"| Console
+    subgraph Host["Broker machine"]
+        SSH["OpenSSH and restricted peer keys"] -->|"Fixed borrower or lender principal"| Gateway["C++ gateway and allocator"]
+        Console["Python operator console"] -->|"Actions under configured actor"| Gateway
+        Console -->|"Read-only inventory and lease snapshots"| Store[("Local SQLite journal")]
+        Gateway <-->|"Transactional policy, allocations and results"| Store
+    end
+    Lenders -->|"Fork built-in kernels"| Workers["Lender workers and persistent lane files"]
 ```
+
+The broker host owns the SQLite journal. Lenders pull work via the gateway and
+run kernels on their own machines. The console reads broker metadata and submits
+actions through the same gateway under its configured operator identity.
 
 ## Install and run your own broker
 
@@ -69,6 +87,20 @@ Run broker administration commands under the dedicated Unix account that owns
 the broker database. The example below uses one broker account on a machine
 with an OpenSSH server reachable by both borrowers and lenders. Cloudflare is
 optional for publishing the operator dashboard.
+
+```mermaid
+flowchart TB
+    Install["Install DeviceBroker"] --> Inventory["Broker operator defines inventory and grants"]
+    Inventory --> Init["Initialize the broker database"]
+    Install --> Keys["Each peer generates its own SSH key pair"]
+    Keys --> Enroll["Broker operator enrolls each public key"]
+    Init --> Enroll
+    Enroll --> Restrict["Install restricted entries in authorized_keys"]
+    Restrict --> Lender["Lender verifies host key and starts polling"]
+    Restrict --> Borrower["Borrower verifies host key and submits a request"]
+    Lender --> Ready["Broker admits eligible work against reported capacity"]
+    Borrower --> Ready
+```
 
 ### 1. Initialize the broker and enroll peers
 
@@ -178,6 +210,25 @@ The operator can view inventory and lease metadata across the broker. Mutations 
 
 ## Host the live dashboard on the broker
 
+```mermaid
+flowchart TB
+    Browser["Operator browser"] -->|"HTTPS using the private launch link"| Route{"Dashboard access route"}
+    Route -->|"Direct HTTPS"| Proxy["Reverse proxy on the broker host"]
+    Route -->|"Cloudflare HTTPS"| Edge["Worker serves the page"]
+    Edge -->|"Authenticated API requests via VPC binding"| Tunnel["Private Cloudflare Tunnel"]
+    Tunnel --> Connector["cloudflared on the broker host"]
+    Proxy -->|"Preserve the public Host header"| Console["Operator console on loopback"]
+    Connector --> Console
+    Console -->|"Actions"| Gateway["C++ gateway"]
+    Console -->|"Read-only snapshots"| DB[("Broker database")]
+    Gateway <-->|"Lease state and results"| DB
+```
+
+The public browser route serves the operator console. Borrowers and lenders
+continue to use their restricted SSH keys against the broker gateway. A running
+console and, for the Cloudflare route, a connected tunnel are needed for live
+inventory and lease actions.
+
 On the broker machine, use the database that the lender adapters already poll.
 Replace the example database path, actor and DNS name with your own. From the
 DeviceBroker directory run:
@@ -231,6 +282,20 @@ deploys to a separate Worker.
 
 ## Hosted dashboard and CI/CD
 
+```mermaid
+flowchart TB
+    Ref["Pull request, main push or manual run"] --> Native["Native tests on Ubuntu and macOS"]
+    Ref --> Web["Dashboard tests and web build"]
+    Native --> Package["Build, check and install Python packages"]
+    Package --> Artifacts["Upload source distribution and platform wheel"]
+    Web --> Dashboard["Upload tested dashboard and version marker"]
+    Artifacts --> Gate{"All checks passed on current main with deployment configured?"}
+    Dashboard --> Gate
+    Gate -->|"Yes"| Deploy["Deploy the tested demo to Cloudflare"]
+    Deploy --> Verify["Verify the public version marker"]
+    Gate -->|"No"| End["Finish checks without deployment"]
+```
+
 Run `make web` to build the interactive browser demo into `dist/`. Open
 `dist/index.html` to request simulated slices, watch requests queue, and run a
 sample kernel. Each tab starts with its own example data. For live leases,
@@ -276,6 +341,35 @@ alice result g.Lab product
 
 Expected final line is `result 70`. East computes the first two products, giving 17. West receives that subtotal and contributes 53. After `seal`, both adapters poll once more to confirm quiescence. Only then can another job borrow the bundle or consume its published output. A single-process restart between these commands preserves the state.
 
+### Distributed execution
+
+```mermaid
+sequenceDiagram
+    participant A as Alice
+    participant B as Broker and journal
+    participant E as East lender
+    participant W as West lender
+    A->>B: Submit group task for the two-lender bundle
+    B-->>A: Grant both slices and return one lease handle
+    A->>B: Register dot product with the operation key
+    E->>B: Poll with East lane ID
+    B-->>E: Issue East ticket, first vector chunk and seed 0
+    E->>B: Report first subtotal 17
+    W->>B: Poll with West lane ID
+    B-->>W: Issue West ticket, second vector chunk and seed 17
+    W->>B: Report accumulated result 70
+    A->>B: Seal the completed lease
+    B-->>A: Closing, both slices still reserved
+    E->>B: Poll and acknowledge East is drained
+    W->>B: Poll and acknowledge West is drained
+    Note over B: Publish 70 and release claims in the broker transaction
+    A->>B: Request the task result
+    B-->>A: Result 70
+```
+
+The second lender receives its assignment only after the first stage has
+committed. Each lane and work ticket belongs to its authenticated lender.
+
 ## What crosses each boundary
 
 | Boundary | Implementation |
@@ -305,6 +399,26 @@ Borrower commands are one printable ASCII line followed by a newline. Errors giv
 
 The inventory grants group rights with letters `s` (submit), `e` (execute), `i` (inspect output/replay) and `c` (cancel). Personal identities have all four rights for themselves and still require a device permit. Use `permit` for each sponsor and concrete atom. Each atom consumes a positive charge on its primary pool. A `charge ATOM POOL UNITS` directive adds a positive charge on another pool. Declare pools and atoms before their uses. The example inventory is in `examples/lab.conf`.
 
+### Lease lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued: Valid submission recorded
+    Queued --> Active: Dependencies ready and all required claims granted
+    Queued --> Cancelled: Withdrawn or submit right removed
+    Active --> Closing: Sealed, cancelled, revoked or CPU unavailable
+    Closing --> Published: Every lender drained and closure succeeded
+    Closing --> Cancelled: Every lender drained and closure failed or was revoked
+    Published --> [*]
+    Cancelled --> [*]
+```
+
+A request can pass through `queued` and become `active` in its submission
+transaction. While `closing`, its claims and pool charges stay reserved,
+including during lender disconnects. The final successful drain publishes the
+result and releases the claims. The journal retains the completed attempt for
+retries and authorized reads.
+
 ### Dynamic CPU lenders
 
 Use `autocpu POOL OWNER pinned|logical SPONSOR[,SPONSOR...]` once per dedicated lender. This declares its permitted personal and group sponsors. The lender supplies the number and identities of the available logical CPUs. The broker creates a slice and a unit of pool capacity for each reported CPU. Declare group members and their rights separately. The same lender, pool and slice-name prefix must be dedicated to this source.
@@ -323,11 +437,35 @@ On a separate lender host, run `python3 cpu_lender.py east-lanes ssh borrow-east
 
 Growth makes new slices eligible for queued requests in the inventory transaction. On shrink, the broker stops allocating missing CPUs. A live lease containing a removed slice enters closure, and the broker retains its claims until outstanding work and owner acknowledgements drain. An exact-slice waiter can resume when that CPU returns. A lender disconnect leaves the last reported inventory in place. Detection runs between worker sweeps and does not provide a heartbeat or lease expiry.
 
+```mermaid
+flowchart TB
+    Scan["Lender reads allowed logical CPUs"] --> Report["Report CPU IDs with inventory revision"]
+    Report --> Apply["Broker validates revision and updates eligible slices"]
+    Apply --> Add["New slots can satisfy the queue"]
+    Apply --> Remove["Missing slots stop accepting new leases"]
+    Remove --> Closing["Affected active leases enter closing"]
+    Closing --> Drain["Outstanding work and lender acknowledgements drain"]
+    Drain --> Release["Claims released"]
+    Add --> Workers["Lender starts lanes for runnable work"]
+```
+
 Upgrade all direct database clients before enabling dynamic inventories. The first new broker transaction migrates an existing v2 database to v3 and preserves existing leases. Existing static inventories keep their configured capacities. For dynamic lending, initialize a new inventory containing an `autocpu` entry.
 
 ### One CPU lender, independent borrowers
 
 Alice and Bob can request the same pool under their personal principals. Each request gets its own handle and its own exclusive slice. The inventory in `examples/personal-cpus.conf` gives both users permission on both slices of East. It defines no borrower group.
+
+```mermaid
+flowchart TB
+    Alice["Alice's personal lease"] -->|"Exclusive claim"| First
+    Bob["Bob's personal lease"] -->|"Exclusive claim"| Second
+    Waiter["Another eligible request"] -->|"Waits while both slices are charged"| Pool
+    subgraph East["East lender"]
+        Pool["CPU pool with capacity 2"]
+        Pool --> First["First logical CPU"]
+        Pool --> Second["Second logical CPU"]
+    end
+```
 
 | Request selector | What the broker reserves |
 |---|---|
@@ -361,6 +499,19 @@ charge west.cpu.c fabric 2
 ~~~
 
 East and West keep their existing primary charges. Each atom fits alone. Together they require three fabric units, so submitting `@lab-pair` against this inventory fails immediately. If two separate jobs request those atoms, the second waits until the first releases its claims. East's other slice, `east.gpu.a`, can still run while the first job is draining if its primary pool has room. Set the fabric capacity to three to admit the full pair.
+
+```mermaid
+flowchart TB
+    Bundle["Two-slice bundle request"] --> East["east.gpu.b"]
+    Bundle --> West["west.cpu.c"]
+    East -->|"1 unit"| EP["East primary pool"]
+    West -->|"1 unit"| WP["West primary pool"]
+    East -->|"1 extra unit"| Fabric["Shared fabric pool"]
+    West -->|"2 extra units"| Fabric
+    Fabric --> Demand{"3 units required for this bundle"}
+    Demand -->|"Capacity 2"| Deny["Reject bundle"]
+    Demand -->|"Capacity 3 and all claims free"| Grant["Grant both slices atomically"]
+```
 
 Existing databases upgrade in the first successful gateway, local owner or revocation transaction. The upgrade preserves original charges, handles and in-flight tickets. Upgrade every binary with direct database access before using a multi-pool inventory. An older allocator understands only primary charges. Unpinned remote assignments retain their existing wire format.
 
