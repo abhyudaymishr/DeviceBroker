@@ -29,11 +29,12 @@ def check():
         serve = handler(broker, "test-session")
         authority = "127.0.0.1:12345"
 
-        def request(method, path, data=None, token="test-session", origin=None, host=authority):
+        def request(method, path, data=None, token="test-session", origin=None, host=authority,
+                    extra_headers=()):
             body = b"" if data is None else json.dumps(data).encode()
             headers = [f"{method} {path} HTTP/1.0", f"Host: {host}", f"X-Console-Token: {token}",
                        f"Origin: {origin or 'http://' + authority}", f"Content-Length: {len(body)}"]
-            stream = Stream(("\r\n".join(headers) + "\r\n\r\n").encode() + body)
+            stream = Stream(("\r\n".join([*headers, *extra_headers]) + "\r\n\r\n").encode() + body)
             serve(stream, ("127.0.0.1", 54321), SimpleNamespace(server_port=12345))
             meta, result = bytes(stream.output).split(b"\r\n\r\n", 1)
             status = int(meta.split()[1])
@@ -53,7 +54,14 @@ def check():
         assert request("GET", "/api/state", host="invalid.local")[0] == 403
         assert request("POST", "/api/action", {}, origin="https://invalid.local")[0] == 403
         assert request("POST", "/api/action", {}, token="missing")[0] == 403
-        assert "/* APP */" not in request("GET", "/")[1]
+        assert request("GET", "/api/state", extra_headers=("X-Console-Token: other",))[0] == 403
+        assert request("POST", "/api/action", {}, extra_headers=("Content-Length: 2",))[0] == 400
+        assert request("POST", "/api/action", [], extra_headers=("Transfer-Encoding: chunked",))[0] == 400
+        assert request("POST", "/api/action", [1])[0] == 400
+        assert action("result", id=True, expected=400)["error"] == "Invalid lease ID."
+        assert action("result", id=2**64, expected=400)["error"] == "Invalid lease ID."
+        html = request("GET", "/")[1]
+        assert "/* APP */" not in html and "Content-Security-Policy" in html
         state = snapshot()
         assert sorted(p["used"] for p in state["pools"]) == [1, 2, 3]
         assert len([a for a in state["atoms"] if a["lease"]]) == 4

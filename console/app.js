@@ -66,7 +66,7 @@ let toastTimer,
 
 function route() {
   pageKey = location.hash.slice(1);
-  if (!titles[pageKey]) pageKey = "overview";
+  if (!Object.prototype.hasOwnProperty.call(titles, pageKey)) pageKey = "overview";
   $("crumb").textContent = titles[pageKey];
   $("nav").innerHTML = Object.entries(titles)
     .map(

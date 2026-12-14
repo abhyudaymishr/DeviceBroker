@@ -1,0 +1,35 @@
+[build-system]
+requires = ["scikit-build-core>=0.11,<2"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "devicebroker"
+version = "0.1.0"
+description = "Self-hosted CPU leasing across independent borrowers and lenders"
+readme = "README.md"
+requires-python = ">=3.9"
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Distributed Computing",
+]
+
+[project.scripts]
+devicebroker = "devicebroker.cli:main"
+
+[project.urls]
+Repository = "https://github.com/abhyudaymishr/DeviceBroker"
+Issues = "https://github.com/abhyudaymishr/DeviceBroker/issues"
+
+[tool.scikit-build]
+wheel.packages = []
+wheel.py-api = "py3"
+sdist.exclude = ["**"]
+sdist.include = [
+  "/pyproject.toml", "/CMakeLists.txt", "/README.md", "/src/*.cpp", "/src/*.hpp",
+  "/packaging/devicebroker.py", "/cpu_lender.py", "/console/*.py", "/console/*.html",
+  "/console/*.css", "/console/*.js", "/console/*.conf", "/examples/*.conf",
+]

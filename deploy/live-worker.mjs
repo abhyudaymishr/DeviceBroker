@@ -18,21 +18,37 @@ export default {
     const isRead = request.method === "GET" && url.pathname === "/api/state";
     if (!isRead && !isAction) return fail(404, "Unknown route.");
 
-    const headers = new Headers();
-    if (url.pathname !== "/") {
-      const token = request.headers.get("X-Console-Token");
-      if (!token) return fail(403, "Open the broker's private launch link.");
-      headers.set("X-Console-Token", token);
-    }
+    const token = request.headers.get("X-Console-Token") || "";
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token))
+      return fail(403, "Open the broker's private launch link.");
+    const headers = new Headers({ "X-Console-Token": token });
 
     let body;
     if (isAction) {
       if (request.headers.get("Origin") !== url.origin) return fail(403, "Invalid origin.");
-      const size = Number(request.headers.get("Content-Length"));
-      if (!Number.isInteger(size) || size <= 0 || size > 16384)
+      const length = request.headers.get("Content-Length") || "";
+      const size = Number(length);
+      if (!/^[0-9]{1,5}$/.test(length) || size <= 0 || size > 16384)
         return fail(400, "Invalid action length.");
-      body = await request.arrayBuffer();
-      if (body.byteLength !== size) return fail(400, "Incomplete action.");
+      if (!request.body) return fail(400, "Incomplete action.");
+      const reader = request.body.getReader();
+      body = new Uint8Array(size);
+      let received = 0;
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (received + value.byteLength > size) {
+            await reader.cancel();
+            return fail(400, "Invalid action length.");
+          }
+          body.set(value, received);
+          received += value.byteLength;
+        }
+      } catch {
+        return fail(400, "Incomplete action.");
+      }
+      if (received !== size) return fail(400, "Incomplete action.");
       headers.set("Origin", url.origin);
       headers.set("Content-Type", "application/json");
     }

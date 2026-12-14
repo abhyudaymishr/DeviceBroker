@@ -1,13 +1,62 @@
 # DeviceBroker
 
-A C++17 command-line application for borrowing device slices across users and hosts. Each task attempt gets one lease over its entire bundle. Each host runs a trusted adapter that pulls just its assigned stage, forks a worker and acknowledges the result. The example names slices after the East GPU and West CPU in the specification. Both supplied kernels execute on the owner's CPU.
+DeviceBroker lets independently authenticated users lease CPU slices from
+machines they do not administer. Anyone can install and operate a broker on
+macOS or Linux. Each broker stores policy and lease state locally, and lenders
+run approved jobs on their own machines.
+
+| Role | Runs on | Responsibility |
+|---|---|---|
+| Broker | Your own macOS or Linux host | Authenticate peers over SSH, enforce resource grants, allocate slices transactionally, and serve the operator dashboard |
+| Lender | Each machine contributing CPUs | Advertise CPU capacity, fetch assigned work, and confirm when the slices can be reused |
+| Borrower | A client with OpenSSH | Request authorized slices, submit a built-in kernel, and fetch its result |
+
+Requests can reserve one CPU slice, a named bundle, or a set of slices across
+multiple lenders. A bundle is granted as one lease. Distinct borrowers can use
+disjoint slices from the same lender at the same time. Linux lenders can pin
+workers to their assigned logical CPUs. macOS lenders use logical reservations.
+
+## Install with Python
+
+Use Python 3.9 or newer. This command installs from the GitHub repository in an
+isolated environment:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'devicebroker @ git+https://github.com/abhyudaymishr/DeviceBroker.git'
+devicebroker --help
+```
+
+Building from GitHub or a source distribution requires a C++17 compiler and
+SQLite development headers. On macOS, install the Xcode Command Line Tools.
+On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev`.
+Install OpenSSH for remote lending and borrowing.
+
+GitHub Actions builds a source distribution and a platform-specific wheel. To
+install a downloaded wheel, run `python -m pip install /path/to/devicebroker-*.whl`.
+The package is prepared for PyPI. The GitHub install works independently of a
+PyPI upload.
+
+From a source checkout, run `./Open-Console.command --demo` to try a two-lender
+example locally, including the dashboard and the complete lease lifecycle.
+
+## Deployment at a glance
+
+```mermaid
+flowchart LR
+    A["Borrowers"] -->|"SSH request and result"| B["Broker gateway"]
+    L["Lenders"] -->|"SSH inventory, work poll and result"| B
+    B --> D["Local SQLite journal"]
+    O["Operator dashboard"] --> B
+    O -->|"Inventory and lease history"| D
+```
 
 ## Install and run your own broker
 
-DeviceBroker runs on macOS and Linux. Install a C++17 compiler, Make, SQLite
-development headers, Python 3.8 or newer, and OpenSSH. Run this from the source
-directory on each broker and lender host. Borrowers can also install it for the
-`devicebroker request` shortcut, or send the same commands with OpenSSH.
+Install on each broker and lender host. From a source checkout, `make install`
+offers a per-user installation without a virtual environment. Borrowers can
+use `devicebroker request` or send the same commands with OpenSSH.
 
 ```sh
 make install
@@ -377,6 +426,35 @@ After a transient connection failure, restart the owner loop with the same lane 
 The allocator implements the specification's **single logical manager**. Configured dynamic CPU pools follow owner reports. Other inventory entries are static between initializations. Independent-owner two-phase commit, arbitrary device repartitioning, lease expiry, replicated decisions and direct high-volume peer streams require additional implementation. The dot product pipelines ordered partial sums through the journal. Its observed result verifies cross-stage data flow, without establishing a throughput claim.
 
 The East/West GPU and CPU labels denote software entitlements in this version. The application enforces who can schedule its built-in CPU workers. Physical GPU partitions, DMA fencing, memory or network bandwidth guarantees, and device resets need device-specific enforcement. Private directories and resource limits provide process separation for these trusted kernels. Running borrower-supplied binaries requires a separate OS sandbox or VM and a corresponding device adapter. The database retains completed records for replay and has no automated retention policy.
+
+### Security for a deployment
+
+- Run the broker under a dedicated unprivileged account. Keep the database, SSH
+  keys, and lane files under that account or the appropriate lender account.
+  Verify broker host keys and assign each peer a restricted SSH key.
+- Treat the operator launch link as a credential. It grants the dashboard's
+  inventory and operator access until the console restarts. Use the HTTPS
+  origin for remote dashboard access.
+- The console uses loopback binding, a bounded request pool, socket timeouts,
+  request size limits, and strict Host, Origin, and operator-token checks.
+  The dashboard's content security policy permits only its bundled scripts.
+- Trust authenticated lenders to report their work accurately. The broker
+  checks ticket ownership and lease state, and accepts a lender's reported
+  kernel result. Resource lending currently supports the bundled kernels.
+
+### Build and verify a Python distribution
+
+```sh
+python -m pip install build twine
+python -m build --outdir package-dist
+python -m twine check --strict package-dist/*
+make test test-web
+```
+
+Linux wheels built on a standard GitHub runner target that runner's Linux ABI.
+A PyPI Linux wheel distribution needs an appropriate manylinux build and
+repair step. The source distribution builds against the target system's
+SQLite library.
 
 | Verification | What is exercised |
 |---|---|
