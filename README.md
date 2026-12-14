@@ -231,7 +231,10 @@ deploys to a separate Worker.
 
 ## Hosted dashboard and CI/CD
 
-Open the [hosted dashboard](https://devicebroker.abhyudaymishr.workers.dev). The hosted demo models leases in your browser. You can request slices, watch competing requests queue, run a sample kernel, and read its result. Each tab starts with its own example data. To lease real CPU slices, use the local operator console with a running lender.
+Run `make web` to build the interactive browser demo into `dist/`. Open
+`dist/index.html` to request simulated slices, watch requests queue, and run a
+sample kernel. Each tab starts with its own example data. For live leases,
+open your broker's private operator link with a lender connected to that broker.
 
 GitHub Actions runs the native tests on Ubuntu and macOS, tests the dashboard, and packages the tested web build on pushes to `main` and on pull requests. For production deployment, set the repository Actions variable `CLOUDFLARE_ACCOUNT_ID` and the `production` environment secret `CLOUDFLARE_API_TOKEN`. Use a token scoped to deploying this Worker. With the variable configured, a green `main` build publishes the checked artifact and verifies the public revision endpoint. Manual dispatch validates or redeploys the current main branch through the same checks.
 
