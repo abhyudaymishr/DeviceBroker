@@ -14,3 +14,7 @@ __pycache__/
 /.cloudflare/
 /.env*
 /.dev.vars*
+/build/
+/package-dist/
+/Connect-Cloudflare.command
+*.egg-info/

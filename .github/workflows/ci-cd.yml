@@ -38,6 +38,24 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: make test
+      - name: Build and install Python distributions
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          python -m pip install build twine
+          python -m build --outdir package-dist
+          python -m twine check --strict package-dist/*
+          python -m venv "$RUNNER_TEMP/devicebroker-package"
+          venv="$RUNNER_TEMP/devicebroker-package"
+          "$venv/bin/python" -m pip install --no-index package-dist/*.whl
+          "$venv/bin/devicebroker" --help
+          "$venv/bin/devicebroker" init --db "$RUNNER_TEMP/package-smoke.db" examples/lab.conf
+          "$venv/bin/python" -c 'import pathlib, subprocess, devicebroker.cli as cli; subprocess.run([cli.BINARY, "check"], check=True)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-package-${{ matrix.os }}
+          path: package-dist/
+          if-no-files-found: error
 
   dashboard:
     name: Dashboard and deploy artifact

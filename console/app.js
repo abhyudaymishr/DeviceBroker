@@ -66,7 +66,7 @@ let toastTimer,
 
 function route() {
   pageKey = location.hash.slice(1);
-  if (!titles[pageKey]) pageKey = "overview";
+  if (!Object.prototype.hasOwnProperty.call(titles, pageKey)) pageKey = "overview";
   $("crumb").textContent = titles[pageKey];
   $("nav").innerHTML = Object.entries(titles)
     .map(
@@ -112,6 +112,11 @@ async function refresh() {
       !modal.confirm
     )
       renderJob();
+    return;
+  }
+  if (!launchToken) {
+    notice("Open the private dashboard link printed by the broker to view live leases.");
+    $("view").innerHTML = "<h1>Broker sign-in required</h1>";
     return;
   }
   if (fetching) return;
@@ -180,8 +185,8 @@ function render() {
       ? "Design preview"
       : state.demo
         ? "Demo workspace"
-        : "Local broker";
-  $("operatorRole").textContent = demo ? "Demo borrower" : "Local operator";
+        : state.brokerHosted ? "Broker-hosted console" : "Local broker";
+  $("operatorRole").textContent = demo ? "Demo borrower" : state.brokerHosted ? "Broker operator" : "Local operator";
   $("actor").textContent = state.actor;
   $("avatar").textContent = state.actor.slice(0, 1).toUpperCase();
   if (pageKey === "inventory") inventory();

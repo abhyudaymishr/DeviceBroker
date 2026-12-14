@@ -1,6 +1,157 @@
 # DeviceBroker
 
-A C++17 command-line application for borrowing device slices across users and hosts. Each task attempt gets one lease over its entire bundle. Each host runs a trusted adapter that pulls just its assigned stage, forks a worker and acknowledges the result. The example names slices after the East GPU and West CPU in the specification. Both supplied kernels execute on the owner's CPU.
+DeviceBroker lets independently authenticated users lease CPU slices from
+machines they do not administer. Anyone can install and operate a broker on
+macOS or Linux. Each broker stores policy and lease state locally, and lenders
+run approved jobs on their own machines.
+
+| Role | Runs on | Responsibility |
+|---|---|---|
+| Broker | Your own macOS or Linux host | Authenticate peers over SSH, enforce resource grants, allocate slices transactionally, and serve the operator dashboard |
+| Lender | Each machine contributing CPUs | Advertise CPU capacity, fetch assigned work, and confirm when the slices can be reused |
+| Borrower | A client with OpenSSH | Request authorized slices, submit a built-in kernel, and fetch its result |
+
+Requests can reserve one CPU slice, a named bundle, or a set of slices across
+multiple lenders. A bundle is granted as one lease. Distinct borrowers can use
+disjoint slices from the same lender at the same time. Linux lenders can pin
+workers to their assigned logical CPUs. macOS lenders use logical reservations.
+
+## Install with Python
+
+Use Python 3.9 or newer. This command installs from the GitHub repository in an
+isolated environment:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'devicebroker @ git+https://github.com/abhyudaymishr/DeviceBroker.git'
+devicebroker --help
+```
+
+Building from GitHub or a source distribution requires a C++17 compiler and
+SQLite development headers. On macOS, install the Xcode Command Line Tools.
+On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev`.
+Install OpenSSH for remote lending and borrowing.
+
+GitHub Actions builds a source distribution and a platform-specific wheel. To
+install a downloaded wheel, run `python -m pip install /path/to/devicebroker-*.whl`.
+The package is prepared for PyPI. The GitHub install works independently of a
+PyPI upload.
+
+From a source checkout, run `./Open-Console.command --demo` to try a two-lender
+example locally, including the dashboard and the complete lease lifecycle.
+
+## Deployment at a glance
+
+```mermaid
+flowchart LR
+    A["Borrowers"] -->|"SSH request and result"| B["Broker gateway"]
+    L["Lenders"] -->|"SSH inventory, work poll and result"| B
+    B --> D["Local SQLite journal"]
+    O["Operator dashboard"] --> B
+    O -->|"Inventory and lease history"| D
+```
+
+## Install and run your own broker
+
+Install on each broker and lender host. From a source checkout, `make install`
+offers a per-user installation without a virtual environment. Borrowers can
+use `devicebroker request` or send the same commands with OpenSSH.
+
+```sh
+make install
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The default installation is per user. Use `make install PREFIX=/absolute/path`
+to install under a different prefix and add its `bin` directory to your PATH.
+Run broker administration commands under the dedicated Unix account that owns
+the broker database. The example below uses one broker account on a machine
+with an OpenSSH server reachable by both borrowers and lenders. Cloudflare is
+optional for publishing the operator dashboard.
+
+### 1. Initialize the broker and enroll peers
+
+On the broker, create an inventory for your own lenders and policies. This
+example grants Alice and Bob independent access to both CPU pools. Use
+`pinned` for Linux affinity enforcement or `logical` for macOS scheduling slots.
+
+```sh
+cat > inventory.conf <<'EOF'
+autocpu east-cores east logical u.Alice,u.Bob
+autocpu west-cores west logical u.Alice,u.Bob
+EOF
+devicebroker init inventory.conf
+devicebroker console --actor Alice
+```
+
+The database defaults to `~/.local/state/devicebroker/broker.db` or uses
+`$XDG_STATE_HOME/devicebroker/broker.db` when set. Pass `--db /absolute/path`
+to `init`, `console`, and `enroll` to select another local database.
+Initialization refuses to replace an existing database.
+
+Each remote borrower and lender generates its own Ed25519 SSH key pair
+with `ssh-keygen -t ed25519 -f ~/.ssh/devicebroker` and gives the broker operator
+only its public key. Use a distinct key pair per principal. On the broker,
+review the output of these commands, then add each entry to the dedicated broker
+account's `~/.ssh/authorized_keys` once. Use the restricted entry exactly as
+printed. OpenSSH forces the corresponding gateway identity for that key.
+
+```sh
+devicebroker enroll borrower Alice ./alice.pub
+devicebroker enroll borrower Bob ./bob.pub
+devicebroker enroll lender east ./east.pub
+devicebroker enroll lender west ./west.pub
+```
+
+Enrollment binds authentication to a principal. The inventory controls which
+resources that principal can access. Keep the operator console's private link
+with the operator. Borrowers use their own SSH identities.
+
+### 2. Connect lenders
+
+On each peer, configure an SSH host alias with the broker hostname and Unix
+account, the peer's own private key, and `IdentitiesOnly yes`. Verify the
+broker's SSH host key before connecting. For example, East's
+`~/.ssh/config` entry is:
+
+```sshconfig
+Host my-broker-east
+    HostName broker.example.org
+    User devicebroker
+    IdentityFile ~/.ssh/devicebroker
+    IdentitiesOnly yes
+```
+
+On East, run `devicebroker lend my-broker-east`. On West, use its own key
+and alias, such as `devicebroker lend my-broker-west`. Each lender publishes
+its available CPU slices and polls the broker for work. The lender keeps its lane
+state under the installation user's state directory. Use `--lanes /absolute/path`
+to specify a persistent lane directory explicitly.
+
+### 3. Borrow and run a task
+
+Set up Alice's SSH alias `my-broker-alice` using Alice's own private key.
+From Alice's machine, request any available CPU slice from either pool by
+selecting that pool. For a task spanning both pools, replace the selector with
+an explicit comma-separated list of concrete slices shown in the operator's
+inventory.
+
+```sh
+devicebroker request my-broker-alice submit req1 u.Alice dot-demo any@east-cores -
+# Replace HANDLE with the third field of the active reply.
+devicebroker request my-broker-alice dot HANDLE op1 1,2,3,4 5,6,7,8
+# After the lender completes the job, seal and then read its published result.
+devicebroker request my-broker-alice seal HANDLE
+devicebroker request my-broker-alice result u.Alice dot-demo
+```
+
+The result is `70`. If the submission is queued, poll
+`devicebroker request my-broker-alice status u.Alice dot-demo` for its handle.
+If seal reports unfinished work, retry it after the lender has polled. If the
+result is pending, retry it after the lender acknowledges release. Bob can
+request another slice from the same lender independently. Each operator owns
+their installation's database, SSH identities, inventory, and dashboard.
 
 ## Open the operator console
 
@@ -24,6 +175,59 @@ To inspect an existing schema-v2 or schema-v3 broker and send supported borrower
 ```
 
 The operator can view inventory and lease metadata across the broker. Mutations and result reads go through the C++ gateway under the launch identity. The session link grants access to this trusted local operator view. Keep it private. For an existing database, run owner adapters in their usual deployment. Stop the console with Control-C. Stopping a temporary session discards its jobs.
+
+## Host the live dashboard on the broker
+
+On the broker machine, use the database that the lender adapters already poll.
+Replace the example database path, actor and DNS name with your own. From the
+DeviceBroker directory run:
+
+```sh
+./Open-Console.command --db /path/to/broker.db --actor Alice --public-origin https://broker.example.org
+```
+
+This starts a headless console on `127.0.0.1:8780` and prints a private HTTPS
+launch link. For a single-machine trial, omit `--db` to start a temporary broker
+with the machine’s CPU lender. For a durable deployment, keep `--db` and run
+the configured lenders independently. Each operator link grants its holder the
+configured actor’s commands and the broker-wide inventory view. Restarting the
+console rotates the link. Protect its terminal output or service logs accordingly.
+
+Point the hostname at the broker host and configure your HTTPS reverse proxy to
+forward that hostname to the console, preserving the browser’s Host header. For
+example, with Caddy installed on the broker and the hostname reachable on ports
+80 and 443, run in a second terminal:
+
+```sh
+caddy reverse-proxy --from broker.example.org --to 127.0.0.1:8780
+```
+
+Open the full launch link on the operator machine, request a lease and run a
+kernel. The lender pulls the work from the broker and reports the result into
+the same database. Remote lenders use the SSH setup below. For an existing
+HTTPS proxy or Cloudflare Tunnel, route its HTTPS hostname to the same loopback
+port and use that hostname in `--public-origin`. Use the private launch link
+for operator access. The public hostname alone opens the dashboard shell.
+
+### Live dashboard on Cloudflare Workers
+
+Build the public page from the live console template with
+`python3 -B -c 'import sys; sys.path.insert(0,"console"); from server import page; print(page())' > /tmp/dashboard.html`.
+Upload it as a text module named `dashboard.html` alongside the JavaScript module.
+The page loads from Cloudflare and its private API calls go to the broker.
+
+Deploy `deploy/live-worker.mjs` as a separate module Worker named
+`devicebroker-live`. Create an HTTP VPC Service for `127.0.0.1:8780` through a
+named Cloudflare Tunnel running on the broker machine. Bind that service to the
+Worker as `BROKER` and enable its workers.dev route. Start the console with
+`--public-origin https://devicebroker-live.<your-subdomain>.workers.dev` and
+the existing broker database. Keep the console, tunnel and lender running.
+
+The Worker forwards dashboard reads and lease actions to that one service.
+The console validates the operator token and actor rights. A disconnected
+tunnel gives a service-unavailable response. The dashboard polls for changes
+while visible and refreshes after each action. The static-demo CI workflow
+deploys to a separate Worker.
 
 ## Hosted dashboard and CI/CD
 
@@ -222,6 +426,35 @@ After a transient connection failure, restart the owner loop with the same lane 
 The allocator implements the specification's **single logical manager**. Configured dynamic CPU pools follow owner reports. Other inventory entries are static between initializations. Independent-owner two-phase commit, arbitrary device repartitioning, lease expiry, replicated decisions and direct high-volume peer streams require additional implementation. The dot product pipelines ordered partial sums through the journal. Its observed result verifies cross-stage data flow, without establishing a throughput claim.
 
 The East/West GPU and CPU labels denote software entitlements in this version. The application enforces who can schedule its built-in CPU workers. Physical GPU partitions, DMA fencing, memory or network bandwidth guarantees, and device resets need device-specific enforcement. Private directories and resource limits provide process separation for these trusted kernels. Running borrower-supplied binaries requires a separate OS sandbox or VM and a corresponding device adapter. The database retains completed records for replay and has no automated retention policy.
+
+### Security for a deployment
+
+- Run the broker under a dedicated unprivileged account. Keep the database, SSH
+  keys, and lane files under that account or the appropriate lender account.
+  Verify broker host keys and assign each peer a restricted SSH key.
+- Treat the operator launch link as a credential. It grants the dashboard's
+  inventory and operator access until the console restarts. Use the HTTPS
+  origin for remote dashboard access.
+- The console uses loopback binding, a bounded request pool, socket timeouts,
+  request size limits, and strict Host, Origin, and operator-token checks.
+  The dashboard's content security policy permits only its bundled scripts.
+- Trust authenticated lenders to report their work accurately. The broker
+  checks ticket ownership and lease state, and accepts a lender's reported
+  kernel result. Resource lending currently supports the bundled kernels.
+
+### Build and verify a Python distribution
+
+```sh
+python -m pip install build twine
+python -m build --outdir package-dist
+python -m twine check --strict package-dist/*
+make test test-web
+```
+
+Linux wheels built on a standard GitHub runner target that runner's Linux ABI.
+A PyPI Linux wheel distribution needs an appropriate manylinux build and
+repair step. The source distribution builds against the target system's
+SQLite library.
 
 | Verification | What is exercised |
 |---|---|
